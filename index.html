@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self'; manifest-src 'self'; worker-src 'self'; connect-src 'self' https://script.google.com https://script.googleusercontent.com; base-uri 'none'; form-action 'none'">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>Viajes en familia</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icono-180.png">
+<style>
+:root{color-scheme:light dark;--bg:#fff;--ink:#1b2230;--soft:#5b6474;--line:#c9ced8;--act:#0b5c8a;--ai:#fff;--ok:#e3f3e6;--no:#fff1cf}
+@media(prefers-color-scheme:dark){:root{--bg:#12161d;--ink:#eef1f6;--soft:#a7b0bf;--line:#465063;--act:#7cc4ee;--ai:#0c1a24;--ok:#16341d;--no:#3a2d0c}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.45 -apple-system,system-ui,sans-serif}
+main{max-width:520px;margin:0 auto;padding:calc(24px + env(safe-area-inset-top)) 16px 40px}
+h1{font-size:30px;line-height:1.1;margin:0 0 6px}p{margin:0 0 12px}.s{color:var(--soft)}
+label{display:block;font-weight:600;margin:20px 0 6px}
+input{width:100%;font:18px ui-monospace,monospace;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}
+button{font:600 17px/1.2 inherit;font-family:inherit;min-height:48px;padding:0 18px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);margin:12px 8px 0 0}
+button.p{background:var(--act);border-color:var(--act);color:var(--ai)}
+#r{border-radius:12px;padding:14px 16px;margin-top:20px;background:var(--no)}#r.ok{background:var(--ok)}#r p:last-child{margin:0}
+[hidden]{display:none!important}:focus-visible{outline:3px solid var(--act);outline-offset:2px}
+</style>
+</head>
+<body>
+<main>
+<h1>Viajes en familia</h1>
+<p class="s">Prueba de conexión. Acá todavía no hay datos del viaje.</p>
+<form id="f"><label for="clave">Clave de la familia</label>
+<input id="clave" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">
+<button class="p" id="ir">Conectar</button></form>
+<div id="r" role="status" hidden></div>
+<button id="otra" hidden>Volver a leer la planilla</button><button id="olv" hidden>Borrar de este teléfono</button>
+<p class="s" id="sin" style="margin-top:24px"></p>
+</main>
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
