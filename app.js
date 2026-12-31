@@ -38,7 +38,7 @@ function armar(r) {
   for (const x of F('DETALLES')) if (esFecha(x.Fecha)) dia(x.Fecha).items.push({
     h: (x.Hora || '').replace(/^(~?\d\d:\d\d):00$/, '$1'), m: minutos(x.Hora), t: x.Tipo || '', d: x.Detalle || '', l: lugar(x['Dirección o contacto']),
     tel: (TEL.exec(x['Dirección o contacto'] || '') || [''])[0], c: falta(x['Código']) ? '' : x['Código'], sin: /comprar/i.test(x['Código'] || ''),
-    e: estado(x.Estado), q: x['Quién'] || '', web: x.Enlace || '' });
+    e: estado(x.Estado), res: !/^(idea|no hace falta|falta hacer)?$/i.test((x.Estado || '').trim()), q: x['Quién'] || '', web: x.Enlace || '' });
   const V = [...dias.values()].sort((a, b) => a.f < b.f ? -1 : 1);
   V.forEach((d, i) => { d.n = i + 1; d.titulo ||= d.pais || larga(d.f); if (Number.isNaN(d.hs)) d.hs = null; });
   // Lo que pasa antes de las 05:00 se avisa también la noche anterior.
@@ -157,6 +157,51 @@ function pRecuerdo(v, i) {
   return `<h2>El recuerdo</h2>${b}`;
 }
 
+// ---------- Dibujos ----------
+// Propios, en línea: se ven sin señal. El texto de al lado siempre queda; el dibujo solo acompaña.
+const R2 = (a, b, r = 2) => `<circle cx="${a}" cy="17" r="${r}"/><circle cx="${b}" cy="17" r="${r}"/>`;
+const AV = '<path fill="#fff" stroke="none" d="M12 2.300c1 0 1.600 1 1.600 2.400v4.500l7.700 4.600v2.100l-7.700-2.400v4.300l2.300 1.700v1.600L12 20l-3.900 1.100v-1.600l2.300-1.700v-4.300l-7.700 2.400v-2.100l7.700-4.600V4.700c0-1.400.6-2.400 1.600-2.400z"/>';
+const DIBUJO = {
+  celular: ['rojo', '<rect x="6.500" y="2.500" width="11" height="19" rx="2.400"/><path d="M12 7v5.500M12 16.300v.1"/>'],
+  ambulancia: ['rojo', '<path d="M3.700 17H2V6.500h11.500V17H8.200M13.500 10h4l4.300 3.500V17h-1.600M7.800 8.300v5M5.300 10.800h5"/>' + R2(6, 17.900)],
+  fuego: ['naranja', '<path d="M12.300 2.500c.4 3.700 6 5.700 6 11.600a6.300 6.300 0 0 1-12.600 0c0-2.300 1-4 2.200-5.300.3 1.500 1 2.400 1.900 2.700-.3-3.400.6-6.800 2.500-9z"/><path d="M12 20.200c-1.700 0-2.700-1.200-2.700-2.600 0-1.600 1.300-2.400 2.700-4 1.400 1.600 2.700 2.400 2.700 4 0 1.400-1 2.600-2.700 2.600z" fill="#fff" stroke="none"/>'],
+  policia: ['azul', '<path d="M12 2.300l7.800 2.900v5.900c0 4.800-3.300 8.300-7.800 10.600-4.500-2.300-7.800-5.800-7.800-10.600V5.200z"/><path d="M12 7l1.300 2.700 3 .4-2.200 2.100.5 3-2.600-1.400-2.600 1.400.5-3-2.200-2.100 3-.4z" fill="#fff" stroke="none"/>'],
+  salvavidas: ['mar', '<circle cx="12" cy="12" r="9.300"/><circle cx="12" cy="12" r="3.800"/><path d="M5.500 5.500l3.800 3.800M14.700 14.700l3.800 3.800M18.500 5.500l-3.800 3.800M9.300 14.700l-3.800 3.800"/>'],
+  rescate: ['rojo', `<g transform="translate(-1.200 3.800) scale(.84)">${AV}</g><path d="M19.300 2v6M16.300 5h6"/>`],
+  seguro: ['azul', '<path d="M12 2.500v1.800M2.800 12.800a9.200 8.500 0 0 1 18.400 0zM12 12.800v5.900a2.100 2.100 0 0 0 4.200 0"/>'],
+  consulado: ['azul', '<path d="M3 9.500 12 3.800l9 5.700zM5.500 9.800v7.700M9.900 9.800v7.700M14.100 9.800v7.700M18.500 9.800v7.700M3 20.500h18"/>'],
+  camioneta: ['verde', '<path d="M3.800 17H2v-5.600L4.600 6h10l3 5.400 4.400 1V17h-2M8.200 17h7.300M2 11.400h15.600M9.600 6v5.400"/>' + R2(6, 17.800, 2.200)],
+  snorkel: ['mar', '<path d="M5.300 6.500h7.400a3 3 0 0 1 3 3v2.700a3 3 0 0 1-3 3h-1.200L9 13l-2.500 2.200H5.300a3 3 0 0 1-3-3V9.500a3 3 0 0 1 3-3zM20.500 2.500v12.300a5.200 5.200 0 0 1-5.200 5.200h-3.500"/>'],
+  barco: ['mar', '<path d="M11.200 2.800v12M11.200 4c4.800 1.500 7.500 6 7.800 10.800h-7.800M8.400 8.200l-3.800 6.600h3.800M2.800 17.500h18.400l-2.500 3.700H5.300z"/>'],
+  van: ['ocre', '<path d="M3.800 17H2V8a2 2 0 0 1 2-2h11l4 5.200 3 1.100V17h-2M8.100 17h7.700M2 11.200h17M7.700 6v5.200M13 6v5.200"/>' + R2(6, 17.900)],
+  bus: ['ocre', '<rect x="4" y="2.500" width="16" height="17" rx="2.200"/><path d="M4 8h16M4 14.300h16M12 8v6.300M7 19.500v2M17 19.500v2M7.300 17h.1M16.700 17h.1"/>'],
+  kayak: ['mar', '<circle cx="12" cy="6" r="2"/><path d="M12 8.500v6M5 13.800l14-5M2 15.500h20c-2.500 5-17.500 5-20 0z"/><path d="M3.300 14.400l2.700-1M18 9.200l2.700-1" stroke-width="3.400"/>'],
+  lugar: ['mar', '<path d="M12 21.700c-4.200-4.700-6.800-8.200-6.800-11.900a6.800 6.800 0 0 1 13.600 0c0 3.700-2.600 7.200-6.800 11.900z"/><circle cx="12" cy="9.700" r="2.400"/>'],
+  avion: ['marino', `<g transform="rotate(45 12 12)">${AV}</g>`],
+  cama: ['violeta', '<path d="M2.500 19.500v-14M2.500 16h19v3.500M21.500 16v-3.500a3 3 0 0 0-3-3H10V16"/><circle cx="6.300" cy="11.800" r="2"/>'],
+  valija: ['azul', '<rect x="5" y="7" width="14" height="12.500" rx="2.200"/><path d="M9 7V3.500h6V7M9.700 10.800v5M14.300 10.800v5M8 19.500v1.700M16 19.500v1.700"/>'],
+  papel: ['ambar', '<rect x="4.800" y="4.300" width="14.400" height="17.200" rx="2.200"/><path d="M9 2.700h6v3.500H9zM8.500 11.300h7M8.500 15.500h7"/>'],
+  documento: ['ambar', '<rect x="4.800" y="2.500" width="14.400" height="19" rx="2.200"/><circle cx="12" cy="10" r="3.400"/><path d="M8.800 17.300h6.400"/>'],
+  enchufe: ['ambar', '<path d="M8.500 2.500v5M15.500 2.500v5M5.800 7.500h12.400v3.300a6.200 6.200 0 0 1-12.400 0zM12 17v4.500"/>'],
+  carpa: ['ocre', '<path d="M12 4 2.300 20h19.400zM12 11.500 7.600 20h8.800zM10.500 2l3 4M13.500 2l-3 4"/>'],
+  taxi: ['ambar', '<path d="M4.600 17H3v-5l2.200-5.300h13.600L21 12v5h-1.600M9 17h6M3 12h18M9.800 6.700V3.800h4.400v2.900"/>' + R2(6.900, 17.100)],
+  playa: ['mar', '<circle cx="12" cy="8.300" r="3.500"/><path d="M12 2v.8M5.700 8.300h.8M17.500 8.300h.8M7.500 3.800l.6.600M16.500 3.800l-.6.600M2.300 16.300c2.200-1.700 4.300-1.700 6.500 0s4.300 1.700 6.500 0 4.200-1.700 6.400 0M2.300 20.500c2.200-1.700 4.300-1.700 6.500 0s4.300 1.700 6.500 0 4.200-1.700 6.400 0"/>'],
+  comida: ['ocre', '<path d="M7.500 3v18M4.500 3v4.600a3 3 0 0 0 6 0V3M17.500 21V3c-2.800 1.600-3.900 5-3.900 9.500h3.900"/>'],
+  pez: ['mar', '<path d="M2.500 12c3.500-6 10.500-7 15 0-4.500 7-11.500 6-15 0zM17.500 12l4-4v8zM7.300 11.200v.1"/>'],
+  rugby: ['ocre', '<g transform="rotate(-40 12 12)"><ellipse cx="12" cy="12" rx="9.800" ry="6"/><path d="M8 12h8M9.500 10.500v3M12 10.500v3M14.500 10.500v3"/></g>'],
+  todas: ['gris', '<path d="M9 6h12M9 12h12M9 18h12M4 6h.1M4 12h.1M4 18h.1"/>'],
+  reloj: ['gris', '<circle cx="12" cy="12" r="9.300"/><path d="M12 6.500V12l3.800 2.300"/>'],
+  luna: ['azul', '<path d="M20 14.600A8.500 8.500 0 1 1 9.400 4a6.800 6.800 0 0 0 10.600 10.600z"/>']
+};
+// Gana la primera que coincide. Si nada coincide, la fila queda sin dibujo.
+const PISTAS = [['ambulancia', /ambulancia/i], ['fuego', /bombero/i], ['policia', /polic[ií]a/i], ['salvavidas', /rescate/i], ['rescate', /evacuaci[oó]n/i], ['celular', /emergencia/i],
+  ['seguro', /seguro|assist/i], ['consulado', /embajada|consulado|^\p{L}+, desde /iu], ['documento', /^visa/i], ['papel', /declaraci[oó]n|formulario|regreso/i], ['enchufe', /enchufe/i], ['carpa', /campamento/i], ['taxi', /taxis/i],
+  ['snorkel', /snorkel|esn[oó]rquel/i], ['kayak', /kayak/i], ['bus', /\bbus\b/i], ['barco', /barco|ferry|dhow/i], ['van', /traslado/i], ['camioneta', /operador|gu[ií]a del safari/i], ['pez', /pesca/i], ['rugby', /rugby/i], ['cama', /hotel/i], ['lugar', /^tour/i]];
+const POR_TIPO = { VUELO: 'avion', AVIONETA: 'avion', TRASLADO: 'van', CHECKIN: 'cama', HOTEL: 'cama', CHECKOUT: 'valija', SAFARI: 'camioneta', PLAYA: 'playa', PESCA: 'pez', RUGBY: 'rugby', COMIDA: 'comida', DESCANSO: 'luna', TOUR: 'lugar' };
+const pista = (t, solo) => (PISTAS.find(([k, r]) => (!solo || solo.includes(k)) && r.test(t || '')) || [])[0];
+const icono = (k, c) => k && DIBUJO[k] ? `<svg class="ico ${DIBUJO[k][0]} ${c || ''}" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${DIBUJO[k][1]}</svg>` : '';
+const deItem = x => { const t = (x.t || '').toUpperCase(); return (t === 'TOUR' && pista(x.d, ['snorkel', 'kayak', 'bus', 'barco'])) || (t === 'OJO' ? pista(x.d, ['papel']) : POR_TIPO[t]) || ''; };
+
 // ---------- Piezas ----------
 const TIPO = { vuelo: '#24406e', safari: '#9a5a14', mar: '#0b6f78', ciudad: '#2b5f8f' };
 const PALETA = ['#0e8a93', '#b8452f', '#38507c', '#4b6b8a', '#2f7a5b', '#7a4b7c', '#5f6b1f', '#0b6f78', '#8a3a55'];
@@ -171,6 +216,14 @@ const cop = (t, l) => `<button class="b" data-copy="${E(t)}">${l}</button>`;
 const codigo = c => c ? `<button class="cod" data-copy="${E(c)}"><span><small>Código de reserva</small><b>${E(c)}</b></span><span>Copiar</span></button>` : '';
 const abrir = (u, p) => !/^https:\/\//.test(u || '') ? '' : `<a class="b ${p || ''}" href="${E(u)}" target="_blank" rel="noopener">${/^https:\/\/(www\.google\.[a-z.]+\/maps|maps\.)/.test(u) ? 'Abrir en el mapa' : 'Abrir el sitio'}</a>`;
 const tel = t => `<a href="tel:${t.replace(/[^+\d]/g, '')}">${E(t)}</a>`;
+// Un contacto: dibujo, nombre y sus teléfonos. Los números cortos de emergencia van a la derecha, bien a la vista.
+const fono = (q, t) => tel(t).replace('<a ', `<a aria-label="${E(`Llamar a ${q}, ${t}`)}" `);
+const contacto = (x, g) => {
+  const cual = q => { const k = pista(q) || pista(g); return `<span class="lado">${icono(k)}${k === 'ambulancia' && /bombero/i.test(q) ? icono('fuego') : ''}</span>`; };
+  const nota = x.nota ? `<p class="nota">${E(x.nota)}</p>` : '', N = s => s[0].toUpperCase() + s.slice(1);
+  if (x.tels.every(([, t, s]) => s || t.length < 6)) return x.tels.map(([, t, s]) => `<div class="con">${cual(s || x.q)}<p>${E(s ? N(s) : x.q)}</p>${fono(s || x.q, t)}</div>`).join('') + nota;
+  return `<div class="con">${cual(x.q)}<div><p>${E(x.q)}</p>${x.tels.map(([e, t]) => `<div class="num">${e ? `<small>${E(e)}</small>` : ''}${fono(x.q, t)}</div>`).join('')}${nota}</div></div>`;
+};
 const llamar = (q, t) => `<div class="tel"><span>${E(q)}</span>${tel(t)}</div>`;
 const taxi = h => /\d|street|road|avenue|rua|calle/i.test(h.dir) && !/^zona/i.test(h.dir);
 const cab = (d, tit, sub) => `<div class="hd" style="--c:${TIPO[d]}"><div class="tx"><h1>${E(tit)}</h1><p>${sub}</p></div><svg viewBox="0 0 400 92" preserveAspectRatio="xMidYMax slice" aria-hidden="true">${ES[d]}</svg></div>`;
@@ -187,24 +240,33 @@ const HORAS = { 'Falta': 'Hora a definir', 'Falta hora': 'Hora a definir' };
 function item(x, d, min) {
   const ya = min != null && x.m != null && x.m < min, k = `ok-${x.noche ? '' : d.f}-${x.h}-${x.d.slice(0, 24)}`;
   const h = x.noche ? `Esta noche, ${x.h}` : HORAS[x.h] || x.h;
-  return `<div class="it${ya ? ' ya' : ''}"><div class="h">${E(h)}</div><div><p class="t">${E(x.d)}</p>${x.l ? `<p class="lug">${E(x.l)}</p>` : ''}${x.q ? `<p class="lug">Se ocupa: ${E(x.q)}</p>` : ''}${/^(CHECKIN|TOUR|TRASLADO|PESCA|COMIDA)$/i.test(x.t) ? codigo(x.c) : ''}${x.sin ? '<span class="est">Código: falta comprar</span>' : x.e && !['Reservado', 'Comprado', 'Para hacer', 'Por comprar'].includes(x.e) ? `<span class="est">${E(x.e)}</span>` : ''}${x.web || x.tel ? `<div class="acc">${abrir(x.web)}${x.tel ? `<a class="b" href="tel:${x.tel.replace(/[^+\d]/g, '')}">Llamar</a>` : ''}</div>` : ''}${x.e === 'Para hacer' ? `<label class="ck"><input type="checkbox" data-k="${E(k)}" ${lee(k) ? 'checked' : ''}> Listo en mi teléfono</label>` : ''}</div></div>`;
+  return `<div class="it${ya ? ' ya' : ''}"><div class="h">${E(h)}${icono(deItem(x), 'ch')}</div><div><p class="t">${E(x.d)}</p>${x.l ? `<p class="lug">${E(x.l)}</p>` : ''}${x.q ? `<p class="lug">Se ocupa: ${E(x.q)}</p>` : ''}${/^(CHECKIN|TOUR|TRASLADO|PESCA|COMIDA)$/i.test(x.t) ? codigo(x.c) : ''}${x.sin ? '<span class="est">Código: falta comprar</span>' : x.e && !['Reservado', 'Comprado', 'Para hacer', 'Por comprar'].includes(x.e) ? `<span class="est">${E(x.e)}</span>` : ''}${x.web || x.tel ? `<div class="acc">${abrir(x.web)}${x.tel ? `<a class="b" href="tel:${x.tel.replace(/[^+\d]/g, '')}">Llamar</a>` : ''}</div>` : ''}${x.e === 'Para hacer' ? `<label class="ck"><input type="checkbox" data-k="${E(k)}" ${lee(k) ? 'checked' : ''}> Listo en mi teléfono</label>` : ''}</div></div>`;
 }
 
 // ---------- Pantallas ----------
 // El diario vive en su propio archivo. Si falla o no está, el resto sigue igual.
 const extra = (que, ...a) => { try { return self.DIA ? self.DIA[que](...a) ?? '' : ''; } catch { return ''; } };
 let sel = null;
+// Diferencia con Chile, con el país por su nombre. Si es la misma hora, no se dice nada.
+const cuanto = n => `${Math.abs(n)} ${Math.abs(n) === 1 ? 'hora' : 'horas'} ${n > 0 ? 'más' : 'menos'}`;
+function diferencia(d, a) {
+  const en = x => x.pais && !/^en /i.test(x.pais) ? 'En ' + x.pais : 'Ahí';
+  const viene = a && a.hs && d.hs && a.hs !== d.hs && a.pais !== d.pais;
+  const t = !d.hs ? '' : viene ? `${en(a)} son ${cuanto(a.hs)} que en Chile. Al llegar a ${d.pais}, ${cuanto(d.hs)}.`
+    : `${en(d)} ${Math.abs(d.hs) === 1 ? 'es' : 'son'} ${cuanto(d.hs)} que en Chile: cuando ahí son las 20:00, en Chile son las ${String((44 - d.hs) % 24).padStart(2, '0')}:00.`;
+  return `<div class="rel">${icono('reloj', 'ch')}<p>Todas las horas están en hora local.${t ? ' ' + E(t) : ''}</p></div>`;
+}
 function pHoy() {
   const p = pos(), i = sel ?? p.i, d = V.dias[i], es = p.es === 'hoy' && i === p.i, a = ahora(), min = es ? a.getHours() * 60 + a.getMinutes() : null;
   const sig = es ? d.items.filter(x => x.m != null && x.m >= min).sort((x, y) => x.m - y.m)[0] : null, h = noche(d.f), man = V.dias[i + 1];
-  const dif = d.hs == null ? '' : d.hs === 0 ? ' Hora local: la misma que en Chile.' : ` Hora local: ${Math.abs(d.hs)} ${Math.abs(d.hs) === 1 ? 'hora' : 'horas'} ${d.hs > 0 ? 'más' : 'menos'} que en Chile.`;
-  let o = cab(dib(d), (es ? 'Hoy, ' : '') + larga(d.f), `Día ${d.n} de ${V.dias.length}. ${E(d.titulo)}.${dif}`);
+  let o = cab(dib(d), (es ? 'Hoy, ' : '') + larga(d.f), `Día ${d.n} de ${V.dias.length}. ${E(d.titulo)}.`);
   o += `<div class="dias" id="dias">${V.dias.map((x, j) => `<button data-dia="${j}" class="${j === i ? 'on' : ''} ${p.es === 'hoy' && j === p.i ? 'hoy' : ''}" aria-label="${E(larga(x.f))}"><small>${DS[fd(x.f).getDay()]}</small>${fd(x.f).getDate()}</button>`).join('')}</div><div class="in">`;
   if (p.es === 'antes' && i === p.i) { const f = Math.round((fd(d.f) - fd(iso(a))) / 864e5); o += `<section class="sig"><p class="l">Para salir</p><p class="big">${f === 1 ? 'Falta 1 día' : `Faltan ${f} días`}</p><p class="d">Este es el primer día. Tocá los demás para verlos.</p></section>`; }
   if (p.es === 'despues' && i === p.i) o += '<section class="sig"><p class="d">El viaje ya terminó. Queda guardado acá.</p></section>';
   if (sig) { const hs = V.hoteles.find(x => x.c && x.c === sig.c); o += `<section class="sig"><p class="l">Lo que sigue${sig.noche ? ', esta noche' : ''}</p><p class="big">${E(sig.h)}</p><p class="d">${E(sig.d)}</p>${sig.l ? `<p class="lug">${E(sig.l)}</p>` : ''}${codigo(sig.c)}${sig.sin ? '<span class="est">Código: aparece acá cuando se compre</span>' : ''}<div class="acc">${abrir(sig.web || (hs && hs.map), 'p')}${hs && taxi(hs) ? `<button class="b" data-mos="${V.hoteles.indexOf(hs)}">Mostrar en inglés</button>` : ''}</div></section>`; }
   if (d.ojo.length) o += `<div class="ojo"><b>Para tener en cuenta</b><ul>${d.ojo.map(x => `<li>${E(x)}</li>`).join('')}</ul></div>`;
-  if (d.items.length) o += `<h2>Hora por hora</h2>${d.items.map(x => item(x, d, min)).join('')}<p class="nota">Todas las horas están en hora local de cada ciudad.</p>`;
+  o += diferencia(d, V.dias[i - 1]);
+  if (d.items.length) o += `<h2>Hora por hora</h2>${d.items.map(x => item(x, d, min)).join('')}`;
   if (h) o += `<h2>Dónde dormimos</h2>${hotel(h)}`;
   if (man) o += `<h2>${es ? 'Mañana' : 'Al día siguiente'}</h2><button class="row" data-dia="${i + 1}"><span>${E(man.titulo)}<small>${E(larga(man.f))}</small></span><i>Ver el día</i></button>`;
   return o + extra('enDia', d.f) + '</div>';
@@ -213,13 +275,27 @@ function pViaje() {
   const p = pos(), a = V.dias[0], z = V.dias.at(-1);
   return cab(dib(V.dias[Math.min(3, V.dias.length - 1)]), V.t, `${corta(a.f)} al ${corta(z.f)} de ${z.f.slice(0, 4)}`) + `<div class="in"><h2>Día por día</h2>${V.dias.map((d, i) => `<button class="row" data-dia="${i}"><span>${E(d.titulo)}<small>${E(noche(d.f)?.lugar || d.pais)}</small></span><i>${DS[fd(d.f).getDay()]} ${corta(d.f)}${p.es === 'hoy' && i === p.i ? '<br><b>Hoy</b>' : ''}</i></button>`).join('')}</div>`;
 }
+// Reservas por categoría. Traslados, paseos y safari salen de las filas del día, según su tipo; las ideas sueltas no cuentan.
+const LISTO = /^(reservado|comprado|confirmado|listo|pagado)/i;
+const vuelo = v => `<div class="card"><h3>${E(v.r)}</h3><p class="f">${DS[fd(v.f).getDay()]} ${corta(v.f)} · ${E(v.cia)}${v.v ? ', ' + E(v.v) : ''}</p><p style="margin-top:8px"><b>${v.s ? 'Sale ' + E(v.s) : 'Salida a definir'}</b>${v.ll ? ', llega ' + E(v.ll) : ''}</p>${v.dur ? `<p class="lug">${E(v.dur)} de viaje</p>` : ''}${codigo(v.c) || `<span class="est">${v.comprar ? 'Falta comprar' : 'Por confirmar'}</span>`}${v.nota ? `<p class="nota">${E(v.nota)}</p>` : ''}</div>`;
+const suelta = x => { const [a, ...b] = x.d.split(/(?<=\.)\s+/);
+  return `<div class="card"><h3>${E(a.replace(/\.$/, ''))}</h3><p class="f">${DS[fd(x.f).getDay()]} ${corta(x.f)} · ${E(HORAS[x.h] || x.h || 'Hora a definir')}</p>${b.length ? `<p style="margin-top:8px">${E(b.join(' '))}</p>` : ''}${x.l ? `<p class="lug">${E(x.l)}</p>` : ''}${codigo(x.c)}${LISTO.test(x.e) ? '' : `<span class="est">${E(/comprar/i.test(x.e) ? 'Falta comprar' : x.e || 'Por confirmar')}</span>`}${x.web || x.tel ? `<div class="acc">${abrir(x.web)}${x.tel ? `<a class="b" href="tel:${x.tel.replace(/[^+\d]/g, '')}">Llamar</a>` : ''}</div>` : ''}</div>`; };
+function categorias() {
+  const S = V.dias.flatMap(d => d.items.filter(x => !x.noche).map(x => ({ ...x, f: d.f }))), por = r => S.filter(x => r.test(x.t));
+  return [['vuelos', 'Vuelos', 'avion', V.vuelos, vuelo, v => !v.c], ['hoteles', 'Hoteles', 'cama', V.hoteles, hotel, h => !LISTO.test(h.e)],
+    ['traslados', 'Traslados', 'van', por(/^traslado$/i).filter(x => x.res), suelta], ['paseos', 'Paseos', 'lugar', por(/^(tour|pesca|rugby|comida)$/i).filter(x => x.res), suelta],
+    ['safari', 'Safari', 'camioneta', por(/^safari$/i), suelta]].map(([k, n, i, L, f, p]) => ({ k, n, i, L, f, p: L.filter(p || (x => !LISTO.test(x.e))).length })).filter(c => c.L.length);
+}
+let cat = 'todas';
 function pRes() {
-  return `<div class="in"><h1 style="padding-top:20px">Reservas</h1><p class="lug">Tocá un código para copiarlo.</p><p class="lug" style="margin-top:8px">Todas las horas están en hora local. En los vuelos, la salida es la hora de la ciudad de donde salen; la llegada, la de la ciudad adonde llegan.</p>${V.vuelos.length ? '<h2>Vuelos</h2>' : ''}${V.vuelos.map(v => `<div class="card"><h3>${E(v.r)}</h3><p class="f">${DS[fd(v.f).getDay()]} ${corta(v.f)} · ${E(v.cia)}${v.v ? ', ' + E(v.v) : ''}</p><p style="margin-top:8px"><b>${v.s ? 'Sale ' + E(v.s) : 'Salida a definir'}</b>${v.ll ? ', llega ' + E(v.ll) : ''}</p>${v.dur ? `<p class="lug">${E(v.dur)} de viaje</p>` : ''}${codigo(v.c) || `<span class="est">${v.comprar ? 'Código: falta comprar' : 'Por confirmar'}</span>`}${v.nota ? `<p class="nota">${E(v.nota)}</p>` : ''}</div>`).join('')}${V.hoteles.length ? '<h2>Hoteles</h2>' : ''}${V.hoteles.map(hotel).join('')}</div>`;
+  const C = categorias(), T = { k: 'todas', n: 'Todas', i: 'todas', L: C.flatMap(c => c.L), p: C.reduce((n, c) => n + c.p, 0) }; if (!C.some(c => c.k === cat)) cat = 'todas';
+  const ver1 = c => `<h2 class="cin">${icono(c.i)}${c.n}</h2>${c.L.map(c.f).join('')}`;
+  return `<div class="in"><h1 style="padding-top:20px">Reservas</h1><div class="cats">${[T, ...C].map(c => `<button class="cat ${DIBUJO[c.i][0]}" data-cat="${c.k}" aria-pressed="${c.k === cat}">${icono(c.i)}<span><b>${c.n}${c.k === cat ? '<i aria-hidden="true">✓</i>' : ''}</b><small>${c.p ? `${c.p} de ${c.L.length} ${c.p === 1 ? 'pendiente' : 'pendientes'}` : `${c.L.length} ${c.L.length === 1 ? 'lista' : 'listas'}`}</small></span></button>`).join('')}</div><p class="lug" style="margin-top:14px">Todas las horas están en hora local.${['todas', 'vuelos'].includes(cat) ? ' En los vuelos, la salida es la hora de la ciudad de donde salen; la llegada, la de la ciudad adonde llegan.' : ''}</p>${C.filter(c => cat === 'todas' || c.k === cat).map(ver1).join('')}${cat === 'todas' ? '' : '<button class="b" data-cat="todas">Ver todas las reservas</button>'}</div>`;
 }
 function pAyuda() {
   const p = pos(), pais = p.es === 'hoy' ? V.dias[p.i].pais : '', G = [...V.ayuda].sort((a, b) => (b[0] === pais) - (a[0] === pais));
   const si = (b, t, n) => `<div class="q" style="grid-template-columns:1fr auto"><span>${t}</span><b>${b === null ? 'Sin dato' : b ? 'Sí' : n || 'No'}</b></div>`;
-  return `<div class="in"><h1 style="padding-top:20px">Ayuda</h1>${G.map(([g, L]) => `<h2>${E(g)}</h2>${L.map(x => x.tels.map(([e, t, solo]) => llamar(solo ? solo[0].toUpperCase() + solo.slice(1) : e ? `${x.q}. ${e}` : x.q, t)).join('') + (x.nota ? `<p class="nota" style="margin-bottom:8px">${E(x.nota)}</p>` : '')).join('')}`).join('')}${V.info.length ? '<h2>Papeles y consejos</h2>' : ''}${V.info.map(x => `<div class="card"><h3>${E(x.t)}</h3><p style="margin-top:4px">${E(x.d)}</p>${x.w ? `<div class="acc">${abrir(x.w)}</div>` : ''}</div>`).join('')}
+  return `<div class="in"><h1 style="padding-top:20px">Ayuda</h1>${G.map(([g, L]) => `<h2>${E(g)}</h2>${L.map(x => contacto(x, g)).join('')}`).join('')}${V.info.length ? '<h2>Papeles y consejos</h2>' : ''}${V.info.map(x => `<div class="card"><h3 class="cin">${icono(pista(x.t))}${E(x.t)}</h3><p style="margin-top:6px">${E(x.d)}</p>${x.w ? `<div class="acc">${abrir(x.w)}</div>` : ''}</div>`).join('')}
 <h2>Este teléfono</h2>${si(listo, 'Abre sin señal')}${si(protegido, 'Guardado protegido', 'Todavía no')}${si(true, 'Última lectura').replace('<b>Sí</b>', `<b>${E(cuando(leidoEl))}</b>`)}${conRec().length ? si(conRec().every(v => completo(v.rec)), 'Recuerdos guardados').replace(/<b>.*<\/b>/, `<b>${conRec().filter(v => completo(v.rec)).length} de ${conRec().length}</b>`) : ''}${self.DIA && !M ? si(true, 'Diario').replace('<b>Sí</b>', `<b>${extra('faltan') ? `${extra('faltan')} sin subir` : 'Todo subido'}</b>`) : ''}<p class="nota">El mapa se baja aparte, antes de viajar, en Google Maps.</p><div class="acc"><button class="b p" data-hacer="leer">Leer la planilla ahora</button>${self.RECUERDOS && conRec().some(v => !completo(v.rec)) ? `<button class="b" data-hacer="todos" ${bajando ? 'disabled' : ''}>${bajando ? 'Bajando recuerdos…' : 'Bajar todos los recuerdos'}</button>` : ''}<button class="b" data-hacer="borrar">Borrar de este teléfono</button></div></div>`;
 }
 function pViajes() {
@@ -241,6 +317,13 @@ function pEntrar() {
 
 // ---------- Dibujar y navegar ----------
 const P = { diario: () => extra('pantalla') || pHoy(), hoy: pHoy, viaje: pViaje, reservas: pRes, ayuda: pAyuda, viajes: pViajes };
+const MENU = {
+  hoy: '<rect x="3.500" y="4.800" width="17" height="16" rx="2.600"/><path d="M3.500 9.800h17M8 2.700v4M16 2.700v4"/><rect x="7.300" y="13" width="4" height="4" rx=".8" fill="currentColor"/>',
+  viaje: '<circle cx="6" cy="18.500" r="2.500"/><path d="M8.500 18.500h7a3.300 3.300 0 0 0 0-6.600h-6a3.300 3.300 0 0 1-2.900-4.800"/><path d="M17.500 9.500c-2-2.200-3-3.700-3-5a3 3 0 0 1 6 0c0 1.300-1 2.800-3 5z"/>',
+  diario: '<path d="M4.500 7.500h3L9.300 5h5.400l1.800 2.500h3a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2h-15a2 2 0 0 1-2-2V9.500a2 2 0 0 1 2-2z"/><circle cx="12" cy="13.500" r="3.500"/>',
+  reservas: '<path d="M3 6.500h18v3.400a2.200 2.200 0 0 0 0 4.200v3.400H3v-3.400a2.200 2.200 0 0 0 0-4.200zM14.500 6.500v2M14.500 11v2M14.500 15.500v2"/>',
+  ayuda: '<circle cx="12" cy="12" r="9.300"/><circle cx="12" cy="12" r="3.800"/><path d="M5.500 5.500l3.800 3.800M14.700 14.700l3.800 3.800M18.500 5.500l-3.800 3.800M9.300 14.700l-3.800 3.800"/>'
+};
 function barra() { $('der').textContent = M ? 'Muestra' : leyendo ? 'Leyendo…' : V ? (navigator.onLine === false ? 'Sin señal. ' : '') + `Leído ${cuando(leidoEl)}` : ''; $('izq').hidden = !V; }
 function ver(quieto) {
   const y = scrollY; barra();
@@ -250,7 +333,7 @@ function ver(quieto) {
   if (sel != null && !V.dias[sel]) sel = null;
   $('app').innerHTML = alerta() + (i >= 0 ? pHecho(i) : P[q]());
   const act = i >= 0 ? '' : q;
-  $('nav').innerHTML = [['hoy', 'Hoy'], ['viaje', 'Viaje'], ...(self.DIA ? [['diario', 'Diario']] : []), ['reservas', 'Reservas'], ['ayuda', 'Ayuda']].map(x => `<button data-ir="${x[0]}" class="${x[0] === act ? 'on' : ''}" ${x[0] === act ? 'aria-current="page"' : ''}>${x[1]}</button>`).join('');
+  $('nav').innerHTML = [['hoy', 'Hoy'], ['viaje', 'Viaje'], ...(self.DIA ? [['diario', 'Diario']] : []), ['reservas', 'Reservas'], ['ayuda', 'Ayuda']].map(x => `<button data-ir="${x[0]}" class="${x[0] === act ? 'on' : ''}" ${x[0] === act ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${MENU[x[0]]}</svg><span>${x[1]}</span></button>`).join('');
   const s = $('dias'), b = s && s.querySelector('.on'); if (b) s.scrollLeft = b.offsetLeft - s.clientWidth / 2 + 24;
   if (quieto) scrollTo(0, y);
   extra('puesto');
@@ -277,6 +360,7 @@ document.addEventListener('click', e => {
   else if (s.rec) verRecuerdo(V.hechos[+s.rec]);
   else if (s.baja) bajar(s.baja);
   else if (s.dia) { sel = +s.dia; if ((location.hash.slice(1) || 'hoy') === 'hoy') ver(); else location.hash = 'hoy'; scrollTo(0, 0); }
+  else if (s.cat) { cat = s.cat; ver(true); if (!b.classList.contains('cat')) scrollTo(0, 0); $('app').querySelector(`.cat[data-cat=${cat}]`)?.focus({ preventScroll: true }); }
   else if (s.ir) ir(s.ir);
   else if (s.hacer) HACER[s.hacer]();
 });
