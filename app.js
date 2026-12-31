@@ -75,13 +75,14 @@ function armar(r) {
     if (tels.length) (ayuda.get(g) || (ayuda.set(g, []), ayuda.get(g))).push({ q: x['Quién'] || g, tels, nota: x.Nota || '' });
   }
   const info = F('INFO').map(x => { const w = (x.Web || '').trim(); return { t: x.Tema || '', d: x.Detalle || '', w: /^https:\/\//.test(w) ? w : /^[\w.-]+\.[a-z]{2,}(\/\S*)?$/i.test(w) ? 'https://' + w : '' }; });
-  const hechos = F('HISTORIAL').map(x => ({ t: x.Viaje || '', a: x['Año'] || '', s: x['Cuándo'] || '', q: x['Quiénes'] || '', dato: x.Dato || '', f: x.Fuente || '', rec: /^[a-z0-9-]{2,40}$/.test(x.Recuerdo || '') ? x.Recuerdo : '',
+  const hechos = F('HISTORIAL').map(x => ({ t: x.Viaje || '', a: x['Año'] || '', s: x['Cuándo'] || '', q: x['Quiénes'] || '', dato: x.Dato || '', f: x.Fuente || '', rec: /^[a-z0-9-]{2,40}$/.test(x.Recuerdo || '') ? x.Recuerdo : '', dib: plano(x.Dibujo),
     d: (x.Recorrido || '').split('\n').map(l => l.trim()).filter(Boolean).map(l => { const m = /^([^:]{1,14}):\s+(.+)$/.exec(l); return m ? [m[1], m[2]] : ['', l]; }) }));
   // Los pendientes salen de la planilla: por fecha, y a igual fecha primero los firmes.
   const pend = F('PENDIENTES').filter(x => esFecha(x.Hasta) && x['Qué hacer'] && !/^(listo|no hace falta)/i.test((x.Estado || '').trim()))
     .map(x => ({ f: x.Hasta, t: x['Qué hacer'], d: x.Detalle || '', firme: /^firme/i.test(x.Fecha || ''), e: /^por confirmar/i.test(x.Estado || '') ? 'Por confirmar' : '' }))
     .sort((a, b) => a.f < b.f ? -1 : a.f > b.f ? 1 : b.firme - a.firme);
-  return { t: r.viaje || 'Viaje', pend, dias: V, hoteles, vuelos, ayuda, info, hechos: hechos.filter(h => h.s), antes: hechos.filter(h => !h.s) };
+  const nums = F('NUMEROS').filter(x => x['Número'] && x['Qué']).map(x => ({ v: x.Viaje || '', a: x['Año'] || '', n: x['Número'], q: x['Qué'] }));
+  return { t: r.viaje || 'Viaje', nums, pend, dias: V, hoteles, vuelos, ayuda, info, hechos: hechos.filter(h => h.s), antes: hechos.filter(h => !h.s) };
 }
 
 // ---------- Guardado y lectura ----------
@@ -219,6 +220,29 @@ const DIBUJO = {
   repelente: ['verde', '<path d="M7 10h7.500v9.500a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2zM8.500 10V6.500H13V10M9.500 6.500v-3h4.200M17 3.500h.1M20 2.300h.1M20 5.500h.1M7.300 14h7"/>'],
   luna: ['azul', '<path d="M20 14.600A8.500 8.500 0 1 1 9.400 4a6.800 6.800 0 0 0 10.600 10.600z"/>']
 };
+// Un dibujo por viaje. Cuál usa cada uno lo dice la planilla, en HISTORIAL, columna Dibujo.
+const SELLO = {
+  acacia: '<path d="M2.500 10.500c.5-3 4-4.500 7-4 1.500-2.500 7-2.500 8.500.3 2.500 0 3.800 1.700 3.500 3.700zM12 21c.5-4 .3-7-.5-10.500M12.300 15.500l4-5M11.800 14l-3.600-3.500M4 21h16"/>',
+  elefante: '<path d="M3 20v-7.500C3 8.500 6 6.500 9.500 6.500h3C13 4.700 14.500 4 16.300 4c3 0 4.700 2.200 4.700 5v6.500c0 1.700-2.500 1.700-2.500 0V13M3 20h3.500v-4.500h5V20H15v-6M15.500 7c-2.500.5-2.500 5 .5 5M18.300 8.300v.1"/>',
+  alamos: '<path d="M6 21v-3M6 18c-2.300 0-3-2-3-5.500S4.500 3.500 6 3.500s3 5.500 3 9S8.300 18 6 18zM13 21v-3M13 18c-1.700 0-2.300-1.500-2.300-4.200S11.800 7 13 7s2.300 4.100 2.300 6.800S14.700 18 13 18zM19 21v-2.500M19 18.500c-1.400 0-2-1.300-2-3.500s1-5.500 2-5.500 2 3.300 2 5.500-.6 3.500-2 3.500zM2 21h20"/>',
+  araucaria: '<path d="M12 21.500V9M3 7.500c1.500 1.700 3.500 2 5 1.500M21 7.500c-1.500 1.700-3.500 2-5 1.500M6 4.500c1 2.500 3 4.300 6 4.500 3-.2 5-2 6-4.500M9.300 3c.3 2.300 1.200 4.500 2.700 6 1.500-1.500 2.400-3.700 2.700-6M8 21.500h8"/>',
+  palmera: '<path d="M11.500 21.500c1.500-4.500 1.700-8.500.8-12.500M12.300 9C10 5.500 6 5 3 8c3.500-.7 6.500-.3 9.300 1zM12.300 9c-3.300.2-6 2.500-6 6.500 1.700-3 3.600-5 6-6.500zM12.300 9c.7-4 4.500-5.700 8.200-3.500-3.500 0-6 1.200-8.200 3.500zM12.300 9c3.500-.3 6.500 2 7 6-2-3-4.200-5-7-6zM6 21.500h12"/>',
+  ola: '<circle cx="17.500" cy="6" r="2.800"/><path d="M2 20h20M2 16.500C3 9 8 5.500 13 8.500c-2.500.3-3.500 2-3 4 .7 2.500 4 4 8.500 3.300 1.300-.2 2.500-.6 3.500-1.300"/>',
+  morro: '<path d="M2 21c1.500-1 2.500-3 3-7 .5-4.500 1.800-7 4-7s3.500 2.500 4 7c.4 3.300 1.200 5.500 2.500 7M12.800 13.500c1-1.500 2.200-2.200 3.700-2.200 3 0 4 4 5.500 9.700M2 21h20M9 7l13-4.500"/><path d="M15 6.700h3.300v2.500H15zM16.600 6.700V4.500"/>',
+  castillo: '<path d="M5 21v-9h3v-2.500h8V12h3v9zM5 12l1.500-3L8 12M16 12l1.500-3 1.500 3M9.500 9.500 12 5l2.500 4.500M10.300 21v-3.500a1.700 1.700 0 0 1 3.400 0V21M4 2.500v3M2.500 4h3M20 2.500v3M18.500 4h3M3 21h18"/>',
+  pelota: '<circle cx="12" cy="12" r="9.300"/><path d="M12 7.700l4 2.900-1.500 4.700h-5L8 10.600zM12 7.700V2.800M16 10.600l4.700-1.500M14.500 15.300l2.900 4M9.500 15.300l-2.900 4M8 10.600 3.300 9.100"/>',
+  cabana: '<path d="M3 11.500 12 3.500l9 8M5.500 11.500V16h13v-4.500M3 16h18M7 16v3M17 16v3M10.300 16v-3.500h3.400V16M2 20.500c1.700-1.200 3.300-1.200 5 0s3.300 1.200 5 0 3.300-1.200 5 0 3.300 1.200 5 0"/>',
+  lago: '<path d="M2 15.500 8.500 5l4 6.500L15 8l7 7.500zM6.300 8.700l2 1.500 1.900-1.900M2 18.500c1.700-1.200 3.300-1.200 5 0s3.300 1.200 5 0 3.300-1.200 5 0 3.300 1.200 5 0M6 21.700h12"/>',
+  ruinas: '<path d="M9.500 11.500 14.500 2.500l2.500 4 1.500-1 3.500 8M2 21h20M2 21v-3h5v-3.500h5V11h4.500v3.500H20V21M7 18h6M12 14.500h4.500M16.500 18v3"/>',
+  rascacielos: '<path d="M9 21V8.500h1.500V6h3v2.500H15V21M12 6V2M2.500 21v-8H6v8M18 21V11h3.500v10M2 21h20M12 11.500v.1M12 14.500v.1M12 17.500v.1M4.300 16v.1M19.800 14v.1"/>',
+  puente: '<path d="M6.500 20V5.500h3V20M14.500 20V5.500h3V20M2 15.500h20M2 13c2.500-1 4-3.500 4.500-7M9.500 6c.7 4.500 4.300 4.500 5 0M17.500 6c.5 3.500 2 6 4.500 7M12 9.500v6M4 11.500v4M20 11.500v4"/>',
+  ruta: '<path d="M2 11.500 7.300 4l3.400 4.700L14 4.500l8 7M10.300 12.500 5 21.500M13.700 12.500 19 21.500M12 14.300v1.200M12 18v2.500"/>',
+  torres: '<path d="M2 21l4-7V7.500L7.500 4 9.300 7v5l1.500-1.500V4.500l1.500-2.300 1.700 2.800V11l1.300 1.200V8L17 5.500 18.700 9v5.500L22 21zM2 21h20M9 17.300h6"/>',
+  columna: '<path d="M5 21h14M6.500 18.500h11M5 3h14v2.500l-1.500 2h-11L5 5.500zM8 7.500v11M16 7.500v11M10.700 10v6M13.300 10v6"/>',
+  casas: '<path d="M4 21V9h7v12M11 21V4h9v17M3 9h8M10 4h11M2 21h20M6.300 21v-4.300h2.400V21M6.300 12.500h2.400M14 21v-4.300h3V21M13.800 7.500v4M17.200 7.500v4M13 13h5"/>'
+};
+const plano = t => (t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+const sello = (k, c) => SELLO[k] ? `<span class="sello ${c || ''}"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${SELLO[k]}</svg></span>` : '';
 // Gana la primera que coincide. Si nada coincide, la fila queda sin dibujo.
 const PISTAS = [['ambulancia', /ambulancia/i], ['fuego', /bombero/i], ['policia', /polic[ií]a/i], ['salvavidas', /rescate/i], ['rescate', /evacuaci[oó]n/i], ['celular', /emergencia/i],
   ['seguro', /seguro|assist/i], ['consulado', /embajada|consulado|^\p{L}+, desde /iu], ['documento', /^visa/i], ['papel', /declaraci[oó]n|formulario|regreso/i], ['enchufe', /enchufe/i], ['carpa', /campamento/i], ['taxi', /taxis/i],
@@ -339,8 +363,28 @@ function pHoy() {
   if (man) o += `<h2>${es ? 'Mañana' : 'Al día siguiente'}</h2><button class="row" data-dia="${i + 1}"><span>${E(man.titulo)}<small>${E(larga(man.f))}${man.clima ? ', ' + E(grados(man.clima)) : ''}</small></span><i>Ver el día</i></button>`;
   return o + extra('enDia', d.f) + '</div>';
 }
+// ---------- En números ----------
+// Lo que se puede contar en la planilla se cuenta; el resto viene escrito en la hoja NUMEROS. Lo que no tiene fuente, no sale.
+const CIFRA = { calen: '<rect x="3.500" y="4.800" width="17" height="16" rx="2.600"/><path d="M3.500 9.800h17M8 2.700v4M16 2.700v4"/>', globo: '<circle cx="12" cy="12" r="9.300"/><path d="M2.700 12h18.600M12 2.700c-5 5-5 13.600 0 18.600M12 2.700c5 5 5 13.600 0 18.600"/>',
+  pasos: '<path d="M7 13.500c-2 0-3.300-2.300-3.300-5S5 3.500 7 3.500s3 2.200 3 4.700-1 5.300-3 5.300zM4.800 16h4.500c0 2-.8 3.300-2.200 3.300S4.800 18 4.800 16zM17 15.500c-2 0-3-2.300-3-4.800s1-4.700 3-4.700 3.300 2.300 3.300 5-1.300 4.500-3.300 4.500zM14.700 18h4.500c0 2-.9 3.300-2.300 3.300S14.700 20 14.700 18z"/>', gente: '<circle cx="8.500" cy="8" r="3.500"/><path d="M2 20c0-4 2.800-6 6.500-6s6.500 2 6.500 6M15.500 4.800a3.500 3.500 0 0 1 0 6.400M17.500 14.500c2.700.6 4.500 2.500 4.500 5.500"/>' };
+const DE_QUE = [['pasos', /a pie/i], ['calen', /d[ií]as?\b|noches/i], ['globo', /pa[ií]s|\bislas?\b/i], ['cama', /aloja/i], ['avion', /vuelo|en el aire/i], ['pez', /trucha|marr[oó]n|tarpon/i], ['van', /transporte/i], ['barco', /crucero/i], ['gente', /viajeros|primos|mesa|caba[ñn]a/i], ['lugar', /./]];
+function numeros(L, claro) {
+  return !L.length ? '' : `<div class="nums ${claro ? 'claro' : ''}">${L.map(([n, q]) => { const k = DE_QUE.find(([, r]) => r.test(q))[0]; return `<div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${(CIFRA[k] || DIBUJO[k][1]).replace(/#fff/g, 'currentColor')}</svg><b>${E(n)}</b><small>${E(q)}</small></div>`; }).join('')}</div>`;
+}
+const escritos = (v, a) => V.nums.filter(x => x.v === v && (!a || !x.a || x.a === a)).map(x => [x.n, x.q]);
+function delViaje() {
+  const P = new Set(V.dias.map(d => d.pais).filter(x => x && !/^en /i.test(x))).size, A = new Set(V.hoteles.map(h => h.n)).size;
+  const tramos = v => 1 + (/escala/i.test(v.r) ? 1 : 0), F = V.vuelos.reduce((n, v) => n + tramos(v), 0), uno = (n, s, p) => [String(n), n === 1 ? s : p];
+  return [uno(V.dias.length, 'día', 'días'), P && uno(P, 'país', 'países'), F && uno(F, 'vuelo', 'vuelos'), A && uno(A, 'alojamiento', 'alojamientos'), ...escritos(V.t)].filter(Boolean);
+}
+// De algunos viajes viejos no hay días ni kilómetros: por eso el total va con “+”.
+function deTodos() {
+  const D = V.hechos.map(v => +(escritos(v.t, v.a).find(x => /^d[ií]as$/i.test(x[1])) || [0])[0]).reduce((a, b) => a + b, 0), pie = V.nums.filter(x => /a pie/i.test(x.q)).reduce((s, x) => s + parseFloat(x.n.replace('.', '').replace(',', '.')), 0), a0 = Math.min(...V.hechos.map(v => +v.a || 9999));
+  return [[String(V.hechos.length), `viajes desde ${a0}`], D && ['+' + D, 'días de viaje'], pie && ['+' + Math.floor(pie), 'km a pie']].filter((x, i, L) => x && L.filter(Boolean).length > 1);
+}
+
 // ---------- El recorrido ----------
-// Por ahora, solo en la muestra. Una línea de paradas que va y viene, como un juego de mesa. Sale entera de HOTELES y VUELOS: acá no hay ningún lugar escrito.
+// Una línea de paradas que va y viene, como un juego de mesa. Sale entera de HOTELES y VUELOS: acá no hay ningún lugar escrito.
 function paradas() {
   const H = [...V.hoteles].sort((a, b) => a.de < b.de ? -1 : 1), F = V.vuelos, ext = v => /^(.+?) a (.+?)(?:,|$)/.exec(v.r) || [], idx = f => V.dias.findIndex(d => d.f === f);
   if (!H.length) return [];
@@ -361,11 +405,11 @@ function recorrido() {
   const tramo = i => i % 3 ? `M${x(i - 1)} ${y(i - 1)}L${x(i)} ${y(i)}` : (b => `M${x(i - 1)} ${y(i - 1)}C${b} ${y(i - 1)} ${b} ${y(i)} ${x(i)} ${y(i)}`)(x(i) === 290 ? 366 : -6);
   const medio = i => i % 3 ? [(x(i - 1) + x(i)) / 2, y(i)] : [x(i) === 290 ? 347 : 13, (y(i - 1) + y(i)) / 2];
   const pc = v => (v / 3.6).toFixed(2) + '%', usa = [...new Set(L.map(s => s.k).filter(Boolean))], N = { avion: 'Avión', avioneta: 'Avioneta', camioneta: 'Camioneta' };
-  return `<h2>El recorrido</h2><div class="rec" style="height:${y(L.length - 1) + 82}px"><svg viewBox="0 0 360 ${y(L.length - 1) + 82}" preserveAspectRatio="none" fill="none" stroke-width="3" stroke-linecap="round" aria-hidden="true">${L.map((s, i) => i ? `<path d="${tramo(i)}" vector-effect="non-scaling-stroke" class="${i <= aca ? 'hecho' : ''}" stroke="#8b95a6" ${i <= aca ? '' : 'stroke-dasharray="1 8"'}/>` : '').join('')}</svg>${L.map((s, i) => i ? `<span class="por" style="left:${pc(medio(i)[0])};top:${medio(i)[1]}px">${icono(s.k)}</span>` : '').join('')}${L.map((s, i) => `<button class="par1 ${i === aca ? 'aca' : i < aca ? 'fue' : ''}" data-dia="${s.dia}" style="left:${pc(x(i))};top:${y(i) - 22}px;--k:${s.c}" ${i === aca ? 'aria-current="step"' : ''}><span class="bola">${icono(s.i)}</span><b>${E(s.t)}</b><small>${E(s.f)}<br>${i === aca ? 'Están acá' : E(s.n)}</small></button>`).join('')}</div><p class="nota leyenda">${usa.map(k => `<span>${icono(k, 'mi')}${N[k]}</span>`).join('')}</p>`;
+  return `<h2>El recorrido</h2><div class="rec" style="height:${y(L.length - 1) + 82}px"><svg viewBox="0 0 360 ${y(L.length - 1) + 82}" preserveAspectRatio="none" fill="none" stroke-width="3" stroke-linecap="round" aria-hidden="true">${L.map((s, i) => i ? `<path d="${tramo(i)}" vector-effect="non-scaling-stroke" class="${i <= aca ? 'hecho' : ''}" stroke="#8b95a6" ${i <= aca ? '' : 'stroke-dasharray="1 8"'}/>` : '').join('')}</svg>${L.map((s, i) => i ? `<span class="por" style="left:${pc(medio(i)[0])};top:${medio(i)[1]}px">${icono(s.k)}</span>` : '').join('')}${L.map((s, i) => `<button class="par1 ${i === aca ? 'aca' : i < aca ? 'fue' : ''}" data-dia="${s.dia}" style="left:${pc(x(i))};top:${y(i) - 22}px;--kk:${s.c}" ${i === aca ? 'aria-current="step"' : ''}><span class="bola">${icono(s.i)}</span><b>${E(s.t)}</b><small>${E(s.f)}<br>${i === aca ? 'Están acá' : E(s.n)}</small></button>`).join('')}</div><p class="nota leyenda">${usa.map(k => `<span>${icono(k, 'mi')}${N[k]}</span>`).join('')}</p>`;
 }
 function pViaje() {
   const p = pos(), a = V.dias[0], z = V.dias.at(-1);
-  return cab(dib(V.dias[Math.min(3, V.dias.length - 1)]), V.t, `${corta(a.f)} al ${corta(z.f)} de ${z.f.slice(0, 4)}`) + `<div class="in">${M ? recorrido() : ''}${V.pend.length ? `<button class="row" style="margin-top:18px" data-ir="pendientes"><span>Pendientes<small>${E(V.pend[0].t)}</small></span><i>Ver los ${V.pend.length}</i></button>` : ''}<h2>Día por día</h2>${V.dias.map((d, i) => `<button class="row" data-dia="${i}"><span>${E(d.titulo)}<small>${E(noche(d.f)?.lugar || d.pais)}</small></span><i>${DS[fd(d.f).getDay()]} ${corta(d.f)}${p.es === 'hoy' && i === p.i ? '<br><b>Hoy</b>' : ''}</i></button>`).join('')}</div>`;
+  return cab(dib(V.dias[Math.min(3, V.dias.length - 1)]), V.t, `${corta(a.f)} al ${corta(z.f)} de ${z.f.slice(0, 4)}`) + `<div class="in">${recorrido()}<h2>En números</h2>${numeros(delViaje())}${V.pend.length ? `<button class="row" style="margin-top:18px" data-ir="pendientes"><span>Pendientes<small>${E(V.pend[0].t)}</small></span><i>Ver los ${V.pend.length}</i></button>` : ''}<h2>Día por día</h2>${V.dias.map((d, i) => `<button class="row" data-dia="${i}"><span>${E(d.titulo)}<small>${E(noche(d.f)?.lugar || d.pais)}</small></span><i>${DS[fd(d.f).getDay()]} ${corta(d.f)}${p.es === 'hoy' && i === p.i ? '<br><b>Hoy</b>' : ''}</i></button>`).join('')}</div>`;
 }
 // Reservas por categoría. Traslados, paseos y safari salen de las filas del día, según su tipo; las ideas sueltas no cuentan.
 const LISTO = /^(reservado|comprado|confirmado|listo|pagado)/i;
@@ -409,11 +453,11 @@ ${c ? `<h2 class="cin">${icono(c.i)}${c.n}</h2>${c.L.length ? '' : `<p class="lu
 ${ayu === 'telefono' ? `<h2>Este teléfono</h2>${si(listo, 'Abre sin señal')}${si(protegido, 'Guardado protegido', 'Todavía no')}${si(true, 'Última lectura').replace('<b>Sí</b>', `<b>${E(cuando(leidoEl))}</b>`)}${conRec().length ? si(conRec().every(v => completo(v.rec)), 'Recuerdos guardados').replace(/<b>.*<\/b>/, `<b>${conRec().filter(v => completo(v.rec)).length} de ${conRec().length}</b>`) : ''}${self.DIA && !M ? si(true, 'Diario').replace('<b>Sí</b>', `<b>${extra('faltan') ? `${extra('faltan')} sin subir` : 'Todo subido'}</b>`) : ''}<p class="nota">El mapa se baja aparte, antes de viajar, en Google Maps.</p><div class="acc"><button class="b p" data-hacer="leer">Leer la planilla ahora</button>${self.RECUERDOS && conRec().some(v => !completo(v.rec)) ? `<button class="b" data-hacer="todos" ${bajando ? 'disabled' : ''}>${bajando ? 'Bajando recuerdos…' : 'Bajar todos los recuerdos'}</button>` : ''}<button class="b" data-hacer="borrar">Borrar de este teléfono</button></div>` : '<button class="row" style="margin-top:24px" data-ayu="telefono"><span>Este teléfono<small>Última lectura, recuerdos guardados y borrar</small></span><i>Ver</i></button>'}</div>`;
 }
 function pViajes() {
-  return `<div class="in"><h1 style="padding-top:20px">Viajes pasados</h1><p class="lug" style="margin-bottom:16px">Los que ya hicieron en familia.</p>${V.hechos.map((v, i) => `<button class="vj" style="--k:${PALETA[i % PALETA.length]}" data-ir="hecho-${i}"><b>${E(v.t)}</b><small>${E(v.s)}<br>${E(v.q)}${v.rec ? '<br>Con recuerdo' : ''}</small></button>`).join('')}${V.antes.length ? '<h2>Más atrás</h2>' : ''}${V.antes.map(x => `<div class="q"><b>${E(x.a)}</b><span>${E(x.t)}${x.q ? `, ${E(x.q)}` : ''}</span></div>`).join('')}</div>`;
+  return `<div class="in"><h1 style="padding-top:20px">Viajes pasados</h1><p class="lug" style="margin-bottom:16px">Los que ya hicieron en familia.</p>${numeros(deTodos())}${V.hechos.map((v, i) => `<button class="vj" style="--k:${PALETA[i % PALETA.length]}" data-ir="hecho-${i}">${sello(v.dib)}<span><b>${E(v.t)}</b><small>${E(v.s)}<br>${E(v.q)}${v.rec ? '<br>Con recuerdo' : ''}</small></span></button>`).join('')}${V.antes.length ? '<h2>Más atrás</h2>' : ''}${V.antes.map(x => `<div class="q"><b>${E(x.a)}</b><span>${E(x.t)}${x.q ? `, ${E(x.q)}` : ''}</span></div>`).join('')}</div>`;
 }
 function pHecho(i) {
   const v = V.hechos[i];
-  return `<div class="hd" style="--c:${PALETA[i % PALETA.length]}"><div class="tx" style="padding-bottom:20px"><button class="todos" data-ir="viajes">Todos los pasados</button><h1>${E(v.t)}</h1><p>${E(v.s)}<br>${E(v.q)}</p></div></div><div class="in">${v.dato ? `<p class="dato">${E(v.dato)}.</p>` : ''}${pRecuerdo(v, i)}${v.d.length ? `<h2>El recorrido</h2>${v.d.map(x => x[0] ? `<div class="q" style="grid-template-columns:104px minmax(0,1fr)"><b>${E(x[0])}</b><span>${E(x[1])}</span></div>` : `<div class="q" style="grid-template-columns:1fr">${E(x[1])}</div>`).join('')}` : ''}${v.f ? `<p class="nota">${E(v.f)}.</p>` : ''}</div>`;
+  return `<div class="hd" style="--c:${PALETA[i % PALETA.length]}"><div class="tx" style="padding-bottom:20px"><button class="todos" data-ir="viajes">Todos los pasados</button><div class="titu">${sello(v.dib, 'gr')}<div><h1>${E(v.t)}</h1><p>${E(v.s)}<br>${E(v.q)}</p></div></div>${numeros(escritos(v.t, v.a), true)}</div></div><div class="in">${v.dato && !escritos(v.t, v.a).length ? `<p class="dato">${E(v.dato)}.</p>` : ''}${pRecuerdo(v, i)}${v.d.length ? `<h2>El recorrido</h2>${v.d.map(x => x[0] ? `<div class="q" style="grid-template-columns:104px minmax(0,1fr)"><b>${E(x[0])}</b><span>${E(x[1])}</span></div>` : `<div class="q" style="grid-template-columns:1fr">${E(x[1])}</div>`).join('')}` : ''}${v.f ? `<p class="nota">${E(v.f)}.</p>` : ''}</div>`;
 }
 
 // ---------- Entrada: agregar a inicio y clave ----------
@@ -453,8 +497,11 @@ function ver(quieto) {
   $('nav').innerHTML = pasado() ? `<button class="vuelve" data-ir="hoy"><span>Volver al ${CUAL[pos().es].toLowerCase()}</span></button>` : [['hoy', 'Hoy'], ['viaje', 'Viaje'], ...(self.DIA ? [['diario', 'Diario']] : []), ['reservas', 'Reservas'], ['ayuda', 'Ayuda']].map(x => `<button data-ir="${x[0]}" class="${x[0] === act ? 'on' : ''}" ${x[0] === act ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${MENU[x[0]]}</svg><span>${x[1]}</span></button>`).join('');
   const s = $('dias'), b = s && s.querySelector('.on'); if (b) s.scrollLeft = b.offsetLeft - s.clientWidth / 2 + 24;
   if (quieto) scrollTo(0, y);
-  extra('puesto');
+  extra('puesto'); arriba();
 }
+// En listas largas, un botón fijo vuelve a las categorías.
+function arriba() { $('sube').hidden = !V || !$('app').querySelector('.cats') || scrollY < 600; }
+addEventListener('scroll', arriba, { passive: true });
 const ir = k => { if (k === 'hoy') sel = null; if (donde() === k) ver(); else location.hash = k; scrollTo(0, 0); };
 let tm; const avi = t => { $('av').textContent = t; $('av').hidden = false; clearTimeout(tm); tm = setTimeout(() => $('av').hidden = true, 1800); };
 let antes = null;
@@ -465,6 +512,7 @@ function mostrar(h) {
   $('mos').hidden = false; $('mos').querySelector('button').focus();
 }
 const HACER = {
+  sube() { scrollTo(0, 0); },
   cerrar, igual() { igual = true; ver(); $('clave').focus(); },
   async todos() { for (const v of conRec()) if (!completo(v.rec) && !await bajar(v.rec)) break; },
   leer() { if (M) return avi('En la muestra no se lee la planilla'); leer(lee('viajes-clave')); },
