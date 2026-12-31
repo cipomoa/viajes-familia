@@ -29,12 +29,24 @@ const estado = e => /^esperando/i.test(e || '') ? 'Por confirmar' : /^no hace fa
 const buscar = q => 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q);
 const TEL = /\+\d[\d ()-]{6,}\d|\b0\d{2} \d{3} \d{4}\b|\b[68]00 \d{3} \d{3,4}\b/;
 const lugar = t => (t || '').replace(/\.?\s*Tel\. .*$/s, '').replace(/^Dirección web en INFO$/i, '');
+// En “Para tener en cuenta”, tres renglones tienen lugar propio: “Clima: ~10° a ~23°. Frío al amanecer.”, “Esta noche: …” y “Antes de salir: …”.
+const CLIMA = /^clima:\s*(~?)(\d+(?:-\d+)?)\s*°?\s*a\s*(~?)(\d+(?:-\d+)?)\s*°?\s*[.,;]?\s*(.*)$/i, PRE = /^(esta noche|antes de salir):\s*(.+)$/i;
+function avisos(t) {
+  const r = { ojo: [], pre: [], clima: null };
+  for (const l of (t || '').split('\n').map(x => x.trim()).filter(Boolean)) {
+    const c = CLIMA.exec(l), p = PRE.exec(l);
+    if (c) r.clima = { est: !!(c[1] || c[3]), min: c[1] + c[2], max: c[3] + c[4], lo: +c[2].split('-')[0], hi: +c[4].split('-').pop(), t: c[5].replace(/\.$/, '') };
+    else if (p) r.pre.push({ salir: /^antes/i.test(p[1]), t: p[2][0].toUpperCase() + p[2].slice(1) });
+    else r.ojo.push(l);
+  }
+  return r;
+}
 function armar(r) {
   const D = r.datos || {}, F = n => (Array.isArray(D[n]) ? D[n] : []).map(x => Object.fromEntries(Object.entries(x).map(([k, v]) => [k, typeof v === 'string' && !/^(Código|Enlace|Web|Teléfono)/.test(k) ? en24(v) : v])));
-  const dias = new Map(), dia = f => dias.get(f) || (dias.set(f, { f, titulo: '', pais: '', hs: null, dib: '', ojo: [], items: [] }), dias.get(f));
+  const dias = new Map(), dia = f => dias.get(f) || (dias.set(f, { f, titulo: '', pais: '', hs: null, dib: '', ojo: [], pre: [], clima: null, items: [] }), dias.get(f));
   for (const x of F('RESUMEN')) if (esFecha(x.Fecha)) Object.assign(dia(x.Fecha), {
     titulo: x['Título en la app'] || '', pais: x['País'] || '', hs: x['Hs más que Chile'] === '' ? null : +x['Hs más que Chile'],
-    dib: (x.Dibujo || '').toLowerCase(), ojo: (x['Para tener en cuenta'] || '').split('\n').map(t => t.trim()).filter(Boolean) });
+    dib: (x.Dibujo || '').toLowerCase(), ...avisos(x['Para tener en cuenta']) });
   for (const x of F('DETALLES')) if (esFecha(x.Fecha)) dia(x.Fecha).items.push({
     h: (x.Hora || '').replace(/^(~?\d\d:\d\d):00$/, '$1'), m: minutos(x.Hora), t: x.Tipo || '', d: x.Detalle || '', l: lugar(x['Dirección o contacto']),
     tel: (TEL.exec(x['Dirección o contacto'] || '') || [''])[0], c: falta(x['Código']) ? '' : x['Código'], sin: /comprar/i.test(x['Código'] || ''),
@@ -65,7 +77,11 @@ function armar(r) {
   const info = F('INFO').map(x => { const w = (x.Web || '').trim(); return { t: x.Tema || '', d: x.Detalle || '', w: /^https:\/\//.test(w) ? w : /^[\w.-]+\.[a-z]{2,}(\/\S*)?$/i.test(w) ? 'https://' + w : '' }; });
   const hechos = F('HISTORIAL').map(x => ({ t: x.Viaje || '', a: x['Año'] || '', s: x['Cuándo'] || '', q: x['Quiénes'] || '', dato: x.Dato || '', f: x.Fuente || '', rec: /^[a-z0-9-]{2,40}$/.test(x.Recuerdo || '') ? x.Recuerdo : '',
     d: (x.Recorrido || '').split('\n').map(l => l.trim()).filter(Boolean).map(l => { const m = /^([^:]{1,14}):\s+(.+)$/.exec(l); return m ? [m[1], m[2]] : ['', l]; }) }));
-  return { t: r.viaje || 'Viaje', dias: V, hoteles, vuelos, ayuda, info, hechos: hechos.filter(h => h.s), antes: hechos.filter(h => !h.s) };
+  // Los pendientes salen de la planilla: por fecha, y a igual fecha primero los firmes.
+  const pend = F('PENDIENTES').filter(x => esFecha(x.Hasta) && x['Qué hacer'] && !/^(listo|no hace falta)/i.test((x.Estado || '').trim()))
+    .map(x => ({ f: x.Hasta, t: x['Qué hacer'], d: x.Detalle || '', firme: /^firme/i.test(x.Fecha || ''), e: /^por confirmar/i.test(x.Estado || '') ? 'Por confirmar' : '' }))
+    .sort((a, b) => a.f < b.f ? -1 : a.f > b.f ? 1 : b.firme - a.firme);
+  return { t: r.viaje || 'Viaje', pend, dias: V, hoteles, vuelos, ayuda, info, hechos: hechos.filter(h => h.s), antes: hechos.filter(h => !h.s) };
 }
 
 // ---------- Guardado y lectura ----------
@@ -191,12 +207,23 @@ const DIBUJO = {
   rugby: ['ocre', '<g transform="rotate(-40 12 12)"><ellipse cx="12" cy="12" rx="9.800" ry="6"/><path d="M8 12h8M9.500 10.500v3M12 10.500v3M14.500 10.500v3"/></g>'],
   todas: ['gris', '<path d="M9 6h12M9 12h12M9 18h12M4 6h.1M4 12h.1M4 18h.1"/>'],
   reloj: ['gris', '<circle cx="12" cy="12" r="9.300"/><path d="M12 6.500V12l3.800 2.300"/>'],
+  sol: ['sol', '<circle cx="12" cy="12" r="4.300"/><path d="M12 2.300v2.400M12 19.300v2.400M2.300 12h2.400M19.300 12h2.400M5.100 5.100l1.700 1.700M17.200 17.200l1.700 1.700M18.900 5.100l-1.700 1.700M6.800 17.200l-1.700 1.700"/>'],
+  nube: ['azul', '<path d="M7 19.500a4.500 4.500 0 0 1-.6-8.900 5.800 5.800 0 0 1 11.200-1 5 5 0 0 1-.4 9.900z"/>'],
+  lluvia: ['azul', '<path d="M7 15a4.200 4.200 0 0 1-.6-8.300 5.800 5.800 0 0 1 11.200-.6A4.500 4.500 0 0 1 17.200 15zM8 18.300l-1 2.700M12.500 18.300l-1 2.700M17 18.300l-1 2.700"/>'],
+  frio: ['mar', '<path d="M8.200 13.200V5a2.600 2.600 0 0 1 5.200 0v8.200a4.700 4.700 0 1 1-5.200 0zM10.800 15.500v1.600M17.500 4v6M14.900 5.500l5.200 3M20.100 5.500l-5.200 3"/>'],
+  abrigo: ['mar', '<path d="M8.500 3 4.800 5 2.500 14l3 1.200L7 11v10h10V11l1.500 4.200 3-1.200-2.300-9L15.500 3c-1.500 2-5.500 2-7 0zM12 4.600V21"/>'],
+  bateria: ['verde', '<rect x="2.300" y="7" width="16.500" height="10.500" rx="2.200"/><path d="M21.700 10.500v3.500M11.300 8.800l-2.600 3.700h3.700l-2.600 3.700"/>'],
+  pelicula: ['violeta', '<rect x="2.500" y="4.500" width="19" height="15" rx="2.400"/><path d="M10 8.700v6.600l5.300-3.300z" fill="#fff"/>'],
+  repelente: ['verde', '<path d="M7 10h7.500v9.500a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2zM8.500 10V6.500H13V10M9.500 6.500v-3h4.200M17 3.500h.1M20 2.300h.1M20 5.500h.1M7.300 14h7"/>'],
   luna: ['azul', '<path d="M20 14.600A8.500 8.500 0 1 1 9.400 4a6.800 6.800 0 0 0 10.600 10.600z"/>']
 };
 // Gana la primera que coincide. Si nada coincide, la fila queda sin dibujo.
 const PISTAS = [['ambulancia', /ambulancia/i], ['fuego', /bombero/i], ['policia', /polic[ií]a/i], ['salvavidas', /rescate/i], ['rescate', /evacuaci[oó]n/i], ['celular', /emergencia/i],
   ['seguro', /seguro|assist/i], ['consulado', /embajada|consulado|^\p{L}+, desde /iu], ['documento', /^visa/i], ['papel', /declaraci[oó]n|formulario|regreso/i], ['enchufe', /enchufe/i], ['carpa', /campamento/i], ['taxi', /taxis/i],
   ['snorkel', /snorkel|esn[oó]rquel/i], ['kayak', /kayak/i], ['bus', /\bbus\b/i], ['barco', /barco|ferry|dhow/i], ['van', /traslado/i], ['camioneta', /operador|gu[ií]a del safari/i], ['pez', /pesca/i], ['rugby', /rugby/i], ['cama', /hotel/i], ['lugar', /^tour/i]];
+// Avisos del día: hasta dos dibujos, en el orden en que aparecen en la frase.
+const TEMAS = [['valija', /valija/i], ['bateria', /bater[ií]a|\bcargar\b|celulares? cargad/i], ['pelicula', /pel[ií]cula|\bbajar (algo|lo que)/i], ['repelente', /repelente/i], ['sol', /protector|gorro|sol es fuerte/i], ['abrigo', /abrigo/i], ['papel', /declaraci[oó]n|formulario/i]];
+const temas = t => TEMAS.map(([k, r]) => [k, t.search(r)]).filter(x => x[1] >= 0).sort((a, b) => a[1] - b[1]).slice(0, 2).map(x => x[0]);
 const POR_TIPO = { VUELO: 'avion', AVIONETA: 'avion', TRASLADO: 'van', CHECKIN: 'cama', HOTEL: 'cama', CHECKOUT: 'valija', SAFARI: 'camioneta', PLAYA: 'playa', PESCA: 'pez', RUGBY: 'rugby', COMIDA: 'comida', DESCANSO: 'luna', TOUR: 'lugar' };
 const pista = (t, solo) => (PISTAS.find(([k, r]) => (!solo || solo.includes(k)) && r.test(t || '')) || [])[0];
 const icono = (k, c) => k && DIBUJO[k] ? `<svg class="ico ${DIBUJO[k][0]} ${c || ''}" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${DIBUJO[k][1]}</svg>` : '';
@@ -256,24 +283,63 @@ function diferencia(d, a) {
     : `${en(d)} ${Math.abs(d.hs) === 1 ? 'es' : 'son'} ${cuanto(d.hs)} que en Chile: cuando ahí son las 20:00, en Chile son las ${String((44 - d.hs) % 24).padStart(2, '0')}:00.`;
   return `<div class="rel">${icono('reloj', 'ch')}<p>Todas las horas están en hora local.${t ? ' ' + E(t) : ''}</p></div>`;
 }
+// Clima típico, con el dibujo que manda. No es un pronóstico, y se dice.
+const cielo = c => { const L = [/fr[ií]o/i.test(c.t) || c.lo <= 12 ? 'frio' : '', /llov|lluvia/i.test(c.t) ? 'lluvia' : '', /calor|sol/i.test(c.t) ? 'sol' : ''].filter(Boolean); return (L.length ? L : ['nube']).slice(0, 2); };
+const grados = c => `${c.min}° a ${c.max}°`;
+const pClima = d => !d.clima ? '' : `<div class="cli"><span class="par">${cielo(d.clima).map(k => icono(k)).join('')}</span><div><p class="big">${E(grados(d.clima))}</p>${d.clima.t ? `<p class="t">${E(d.clima.t)}</p>` : ''}<p class="nota">Típico de febrero${d.clima.est ? ', estimado' : ''}. No es pronóstico.</p></div></div>`.replace('febrero', MS[fd(d.f).getMonth()]);
+function cambio(d, m) {
+  const c = m && m.clima, h = d.clima; if (!c) return '';
+  const lleva = r => d.pre.some(x => r.test(x.t)), frio = /fr[ií]o/i.test(c.t) || c.lo <= 12, llueve = /llov|lluvia/i;
+  const t = frio ? `frío al amanecer, unos ${c.lo}°.${lleva(/abrigo/i) ? '' : ' Tengan el abrigo a mano.'}` : h && c.hi - h.hi >= 4 ? `más calor, hasta ${c.hi}°.${c.hi >= 30 ? ' Protector solar y agua a mano.' : ''}`
+    : h && h.lo - c.lo >= 6 ? `refresca, unos ${c.lo}° a la noche.${lleva(/abrigo/i) ? '' : ' Un abrigo liviano a mano.'}` : '';
+  return t && { k: frio ? 'frio' : /^más/.test(t) ? 'sol' : 'abrigo', t: t + (llueve.test(c.t) && !(h && llueve.test(h.t)) ? ' Puede llover.' : '') };
+}
+// Lo que se prepara la noche anterior. Cada cosa se tilda y queda en este teléfono.
+function preparar(d, m, es) {
+  const w = cambio(d, m); if (!d.pre.length && !w) return '';
+  const salir = d.pre.length && d.pre.every(x => x.salir);
+  return `<section class="pre"><h2>${salir ? 'Antes de salir' : es ? 'Preparar para mañana' : 'Preparar la noche de este día'}</h2>${w ? `<p class="man">${icono(w.k, 'mi')}<span><b>${es ? 'Mañana' : 'Al día siguiente'}, ${E(w.t.split(/(?<=\.)\s/)[0])}</b> ${E(w.t.split(/(?<=\.)\s/).slice(1).join(' '))}</span></p>` : ''}${d.pre.map(x => { const k = `ok-pre-${d.f}-${x.t.slice(0, 40)}`; return `<label class="tic"><input type="checkbox" data-k="${E(k)}" ${lee(k) ? 'checked' : ''}><span>${E(x.t)}</span><span class="dos">${temas(x.t).map(t => icono(t, 'mi')).join('')}</span></label>`; }).join('')}</section>`;
+}
+const cuenta = d => d.ojo.length ? `<div class="ojo"><b>Para tener en cuenta</b><ul>${d.ojo.map(x => `<li><span class="dos">${temas(x).map(t => icono(t, 'mi')).join('')}</span><span>${E(x)}</span></li>`).join('')}</ul></div>` : '';
+
+// ---------- Pendientes ----------
+const dif = f => Math.round((fd(f) - fd(iso(ahora()))) / 864e5);
+const plazo = n => n < -1 ? `Venció hace ${-n} días` : n === -1 ? 'Venció ayer' : n === 0 ? 'Hoy' : n === 1 ? 'Mañana' : `En ${n} días`;
+const pendiente = x => { const n = dif(x.f); return `<div class="pen ${n < 0 ? 'mal' : n <= 7 ? 'ya' : ''}"><div class="cu"><b>${plazo(n)}</b><small>${DS[fd(x.f).getDay()]} ${corta(x.f)}</small></div><div><p class="t">${E(x.t)}</p>${x.d ? `<p class="lug">${E(x.d)}</p>` : ''}${x.e ? `<span class="est">${E(x.e)}</span>` : ''}</div></div>`; };
+function urgentes() {
+  const L = V.pend; if (!L.length) return '';
+  return `<h2>Lo más urgente</h2>${L.slice(0, 3).map(pendiente).join('')}${L.length > 3 ? `<button class="b" style="margin-top:12px" data-ir="pendientes">Ver los ${L.length} pendientes</button>` : ''}`;
+}
+function pPend() {
+  const G = [['Vencidos', n => n < 0], ['Los próximos 7 días', n => n >= 0 && n <= 7], ['Más adelante', n => n > 7]].map(([t, r]) => [t, V.pend.filter(x => r(dif(x.f)))]);
+  return `<div class="in"><h1 style="padding-top:20px">Pendientes</h1>${V.pend.length ? '' : '<p class="lug">No queda nada pendiente.</p>'}${G.map(([t, L]) => L.length ? `<h2>${t}</h2>${L.map(pendiente).join('')}` : '').join('')}<p class="nota">Salen de la planilla. Cuando ahí se marca Listo, desaparecen de acá.</p></div>`;
+}
+// Antes de viajar, Hoy muestra cuánto falta y qué hay que resolver. Los días se miran tocándolos.
+const tira = (i, p) => `<div class="dias" id="dias">${V.dias.map((x, j) => `<button data-dia="${j}" class="${j === i ? 'on' : ''} ${p.es === 'hoy' && j === p.i ? 'hoy' : ''}" aria-label="${E(larga(x.f))}"><small>${DS[fd(x.f).getDay()]}</small>${fd(x.f).getDate()}</button>`).join('')}</div>`;
+function pAntes(p) {
+  const d = V.dias[0], z = V.dias.at(-1), f = dif(d.f);
+  return cab(dib(V.dias[Math.min(3, V.dias.length - 1)]), V.t, `${corta(d.f)} al ${corta(z.f)} de ${z.f.slice(0, 4)}`) + `<div class="in" style="padding-top:12px"><section class="sig"><p class="l">Para salir</p><p class="big">${f === 1 ? 'Falta 1 día' : `Faltan ${f} días`}</p></section>${f <= 2 ? preparar(d, V.dias[1]) : ''}${urgentes()}<h2>El viaje, día por día</h2></div>${tira(-1, p)}<div class="in"><button class="row" data-dia="0"><span>${E(d.titulo)}<small>${E(larga(d.f))}, primer día</small></span><i>Ver el día</i></button></div>`;
+}
 function pHoy() {
-  const p = pos(), i = sel ?? p.i, d = V.dias[i], es = p.es === 'hoy' && i === p.i, a = ahora(), min = es ? a.getHours() * 60 + a.getMinutes() : null;
+  const p = pos(); if (p.es === 'antes' && sel == null) return pAntes(p);
+  const i = sel ?? p.i, d = V.dias[i], es = p.es === 'hoy' && i === p.i, a = ahora(), min = es ? a.getHours() * 60 + a.getMinutes() : null;
   const sig = es ? d.items.filter(x => x.m != null && x.m >= min).sort((x, y) => x.m - y.m)[0] : null, h = noche(d.f), man = V.dias[i + 1];
   let o = cab(dib(d), (es ? 'Hoy, ' : '') + larga(d.f), `Día ${d.n} de ${V.dias.length}. ${E(d.titulo)}.`);
-  o += `<div class="dias" id="dias">${V.dias.map((x, j) => `<button data-dia="${j}" class="${j === i ? 'on' : ''} ${p.es === 'hoy' && j === p.i ? 'hoy' : ''}" aria-label="${E(larga(x.f))}"><small>${DS[fd(x.f).getDay()]}</small>${fd(x.f).getDate()}</button>`).join('')}</div><div class="in">`;
-  if (p.es === 'antes' && i === p.i) { const f = Math.round((fd(d.f) - fd(iso(a))) / 864e5); o += `<section class="sig"><p class="l">Para salir</p><p class="big">${f === 1 ? 'Falta 1 día' : `Faltan ${f} días`}</p><p class="d">Este es el primer día. Tocá los demás para verlos.</p></section>`; }
+  o += tira(i, p) + `<div class="in">${pClima(d)}`;
   if (p.es === 'despues' && i === p.i) o += '<section class="sig"><p class="d">El viaje ya terminó. Queda guardado acá.</p></section>';
   if (sig) { const hs = V.hoteles.find(x => x.c && x.c === sig.c); o += `<section class="sig"><p class="l">Lo que sigue${sig.noche ? ', esta noche' : ''}</p><p class="big">${E(sig.h)}</p><p class="d">${E(sig.d)}</p>${sig.l ? `<p class="lug">${E(sig.l)}</p>` : ''}${codigo(sig.c)}${sig.sin ? '<span class="est">Código: aparece acá cuando se compre</span>' : ''}<div class="acc">${abrir(sig.web || (hs && hs.map), 'p')}${hs && taxi(hs) ? `<button class="b" data-mos="${V.hoteles.indexOf(hs)}">Mostrar en inglés</button>` : ''}</div></section>`; }
-  if (d.ojo.length) o += `<div class="ojo"><b>Para tener en cuenta</b><ul>${d.ojo.map(x => `<li>${E(x)}</li>`).join('')}</ul></div>`;
+  // De día manda lo de hoy; desde las 17:00, lo que hay que dejar listo para mañana.
+  const pre = preparar(d, man, es);
+  o += (es && min >= 1020) || d.pre.some(x => x.salir) ? pre + cuenta(d) : cuenta(d) + pre;
   o += diferencia(d, V.dias[i - 1]);
   if (d.items.length) o += `<h2>Hora por hora</h2>${d.items.map(x => item(x, d, min)).join('')}`;
   if (h) o += `<h2>Dónde dormimos</h2>${hotel(h)}`;
-  if (man) o += `<h2>${es ? 'Mañana' : 'Al día siguiente'}</h2><button class="row" data-dia="${i + 1}"><span>${E(man.titulo)}<small>${E(larga(man.f))}</small></span><i>Ver el día</i></button>`;
+  if (man) o += `<h2>${es ? 'Mañana' : 'Al día siguiente'}</h2><button class="row" data-dia="${i + 1}"><span>${E(man.titulo)}<small>${E(larga(man.f))}${man.clima ? ', ' + E(grados(man.clima)) : ''}</small></span><i>Ver el día</i></button>`;
   return o + extra('enDia', d.f) + '</div>';
 }
 function pViaje() {
   const p = pos(), a = V.dias[0], z = V.dias.at(-1);
-  return cab(dib(V.dias[Math.min(3, V.dias.length - 1)]), V.t, `${corta(a.f)} al ${corta(z.f)} de ${z.f.slice(0, 4)}`) + `<div class="in"><h2>Día por día</h2>${V.dias.map((d, i) => `<button class="row" data-dia="${i}"><span>${E(d.titulo)}<small>${E(noche(d.f)?.lugar || d.pais)}</small></span><i>${DS[fd(d.f).getDay()]} ${corta(d.f)}${p.es === 'hoy' && i === p.i ? '<br><b>Hoy</b>' : ''}</i></button>`).join('')}</div>`;
+  return cab(dib(V.dias[Math.min(3, V.dias.length - 1)]), V.t, `${corta(a.f)} al ${corta(z.f)} de ${z.f.slice(0, 4)}`) + `<div class="in">${V.pend.length ? `<button class="row" style="border-top:0" data-ir="pendientes"><span>Pendientes<small>${E(V.pend[0].t)}</small></span><i>Ver los ${V.pend.length}</i></button>` : ''}<h2>Día por día</h2>${V.dias.map((d, i) => `<button class="row" data-dia="${i}"><span>${E(d.titulo)}<small>${E(noche(d.f)?.lugar || d.pais)}</small></span><i>${DS[fd(d.f).getDay()]} ${corta(d.f)}${p.es === 'hoy' && i === p.i ? '<br><b>Hoy</b>' : ''}</i></button>`).join('')}</div>`;
 }
 // Reservas por categoría. Traslados, paseos y safari salen de las filas del día, según su tipo; las ideas sueltas no cuentan.
 const LISTO = /^(reservado|comprado|confirmado|listo|pagado)/i;
@@ -299,12 +365,11 @@ function pAyuda() {
 <h2>Este teléfono</h2>${si(listo, 'Abre sin señal')}${si(protegido, 'Guardado protegido', 'Todavía no')}${si(true, 'Última lectura').replace('<b>Sí</b>', `<b>${E(cuando(leidoEl))}</b>`)}${conRec().length ? si(conRec().every(v => completo(v.rec)), 'Recuerdos guardados').replace(/<b>.*<\/b>/, `<b>${conRec().filter(v => completo(v.rec)).length} de ${conRec().length}</b>`) : ''}${self.DIA && !M ? si(true, 'Diario').replace('<b>Sí</b>', `<b>${extra('faltan') ? `${extra('faltan')} sin subir` : 'Todo subido'}</b>`) : ''}<p class="nota">El mapa se baja aparte, antes de viajar, en Google Maps.</p><div class="acc"><button class="b p" data-hacer="leer">Leer la planilla ahora</button>${self.RECUERDOS && conRec().some(v => !completo(v.rec)) ? `<button class="b" data-hacer="todos" ${bajando ? 'disabled' : ''}>${bajando ? 'Bajando recuerdos…' : 'Bajar todos los recuerdos'}</button>` : ''}<button class="b" data-hacer="borrar">Borrar de este teléfono</button></div></div>`;
 }
 function pViajes() {
-  const p = pos(), a = V.dias[0], z = V.dias.at(-1), f = Math.round((fd(a.f) - fd(iso(ahora()))) / 864e5);
-  return `<div class="in"><h1 style="padding-top:20px">Viajes en familia</h1><h2>${p.es === 'antes' ? 'El próximo' : p.es === 'despues' ? 'El último' : 'En curso'}</h2><button class="vj" style="--k:${TIPO[dib(V.dias[Math.min(3, V.dias.length - 1)])]}" data-ir="hoy"><b>${E(V.t)}</b><small>${corta(a.f)} al ${corta(z.f)} de ${z.f.slice(0, 4)}${p.es === 'antes' ? `. ${f === 1 ? 'Falta 1 día' : `Faltan ${f} días`}` : ''}</small></button>${V.hechos.length ? '<h2>Hechos</h2>' : ''}${V.hechos.map((v, i) => `<button class="vj" style="--k:${PALETA[i % PALETA.length]}" data-ir="hecho-${i}"><b>${E(v.t)}</b><small>${E(v.s)}<br>${E(v.q)}${v.rec ? '<br>Con recuerdo' : ''}</small></button>`).join('')}${V.antes.length ? '<h2>Más atrás</h2>' : ''}${V.antes.map(x => `<div class="q"><b>${E(x.a)}</b><span>${E(x.t)}${x.q ? `, ${E(x.q)}` : ''}</span></div>`).join('')}</div>`;
+  return `<div class="in"><h1 style="padding-top:20px">Viajes pasados</h1><p class="lug" style="margin-bottom:16px">Los que ya hicieron en familia.</p>${V.hechos.map((v, i) => `<button class="vj" style="--k:${PALETA[i % PALETA.length]}" data-ir="hecho-${i}"><b>${E(v.t)}</b><small>${E(v.s)}<br>${E(v.q)}${v.rec ? '<br>Con recuerdo' : ''}</small></button>`).join('')}${V.antes.length ? '<h2>Más atrás</h2>' : ''}${V.antes.map(x => `<div class="q"><b>${E(x.a)}</b><span>${E(x.t)}${x.q ? `, ${E(x.q)}` : ''}</span></div>`).join('')}</div>`;
 }
 function pHecho(i) {
   const v = V.hechos[i];
-  return `<div class="hd" style="--c:${PALETA[i % PALETA.length]}"><div class="tx" style="padding-bottom:20px"><h1>${E(v.t)}</h1><p>${E(v.s)}<br>${E(v.q)}</p></div></div><div class="in">${v.dato ? `<p class="dato">${E(v.dato)}.</p>` : ''}${pRecuerdo(v, i)}${v.d.length ? `<h2>El recorrido</h2>${v.d.map(x => x[0] ? `<div class="q" style="grid-template-columns:104px minmax(0,1fr)"><b>${E(x[0])}</b><span>${E(x[1])}</span></div>` : `<div class="q" style="grid-template-columns:1fr">${E(x[1])}</div>`).join('')}` : ''}${v.f ? `<p class="nota">${E(v.f)}.</p>` : ''}</div>`;
+  return `<div class="hd" style="--c:${PALETA[i % PALETA.length]}"><div class="tx" style="padding-bottom:20px"><button class="todos" data-ir="viajes">Todos los pasados</button><h1>${E(v.t)}</h1><p>${E(v.s)}<br>${E(v.q)}</p></div></div><div class="in">${v.dato ? `<p class="dato">${E(v.dato)}.</p>` : ''}${pRecuerdo(v, i)}${v.d.length ? `<h2>El recorrido</h2>${v.d.map(x => x[0] ? `<div class="q" style="grid-template-columns:104px minmax(0,1fr)"><b>${E(x[0])}</b><span>${E(x[1])}</span></div>` : `<div class="q" style="grid-template-columns:1fr">${E(x[1])}</div>`).join('')}` : ''}${v.f ? `<p class="nota">${E(v.f)}.</p>` : ''}</div>`;
 }
 
 // ---------- Entrada: agregar a inicio y clave ----------
@@ -316,7 +381,7 @@ function pEntrar() {
 }
 
 // ---------- Dibujar y navegar ----------
-const P = { diario: () => extra('pantalla') || pHoy(), hoy: pHoy, viaje: pViaje, reservas: pRes, ayuda: pAyuda, viajes: pViajes };
+const P = { pendientes: pPend, diario: () => extra('pantalla') || pHoy(), hoy: pHoy, viaje: pViaje, reservas: pRes, ayuda: pAyuda, viajes: pViajes };
 const MENU = {
   hoy: '<rect x="3.500" y="4.800" width="17" height="16" rx="2.600"/><path d="M3.500 9.800h17M8 2.700v4M16 2.700v4"/><rect x="7.300" y="13" width="4" height="4" rx=".8" fill="currentColor"/>',
   viaje: '<circle cx="6" cy="18.500" r="2.500"/><path d="M8.500 18.500h7a3.300 3.300 0 0 0 0-6.600h-6a3.300 3.300 0 0 1-2.900-4.800"/><path d="M17.500 9.500c-2-2.200-3-3.700-3-5a3 3 0 0 1 6 0c0 1.300-1 2.800-3 5z"/>',
@@ -324,21 +389,29 @@ const MENU = {
   reservas: '<path d="M3 6.500h18v3.400a2.200 2.200 0 0 0 0 4.200v3.400H3v-3.400a2.200 2.200 0 0 0 0-4.200zM14.500 6.500v2M14.500 11v2M14.500 15.500v2"/>',
   ayuda: '<circle cx="12" cy="12" r="9.300"/><circle cx="12" cy="12" r="3.800"/><path d="M5.500 5.500l3.800 3.800M14.700 14.700l3.800 3.800M18.500 5.500l-3.800 3.800M9.300 14.700l-3.800 3.800"/>'
 };
-function barra() { $('der').textContent = M ? 'Muestra' : leyendo ? 'Leyendo…' : V ? (navigator.onLine === false ? 'Sin señal. ' : '') + `Leído ${cuando(leidoEl)}` : ''; $('izq').hidden = !V; }
+function barra() { $('der').textContent = M ? 'Muestra' : leyendo ? 'Leyendo…' : V ? (navigator.onLine === false ? 'Sin señal. ' : '') + `Leído ${cuando(leidoEl)}` : ''; 
+  // Siempre a la vista: en qué viaje están. Los pasados llevan otro color y otro menú.
+  $('izq').hidden = !V; if (!V) return;
+  const pas = pasado(); document.body.classList.toggle('pas', pas);
+  $('izq').innerHTML = [['hoy', CUAL[pos().es], !pas], ['viajes', 'Pasados', pas]].map(([k, t, on]) => `<button data-ir="${k}" class="${on ? 'on' : ''}" ${on ? 'aria-current="true"' : ''}>${t}</button>`).join(''); }
+const CUAL = { antes: 'Próximo viaje', hoy: 'Viaje actual', hueco: 'Viaje actual', despues: 'Último viaje' };
+// Sin viaje en curso ni por venir, abre en los pasados.
+const donde = () => location.hash.slice(1) || (V && pos().es === 'despues' && V.hechos.length ? 'viajes' : 'hoy');
+const pasado = () => /^(viajes|hecho-\d+)$/.test(donde());
 function ver(quieto) {
   const y = scrollY; barra();
   if (!V) { const c = $('clave')?.value; $('app').innerHTML = alerta() + pEntrar(); if (c && $('clave')) $('clave').value = c; $('nav').innerHTML = ''; $('nav').parentElement.hidden = true; return; }
   $('nav').parentElement.hidden = false;
-  const k = location.hash.slice(1) || 'hoy', n = /^hecho-(\d+)$/.exec(k), i = n && V.hechos[+n[1]] ? +n[1] : -1, q = P[k] && (k !== 'diario' || self.DIA) ? k : 'hoy';
+  const k = donde(), n = /^hecho-(\d+)$/.exec(k), i = n && V.hechos[+n[1]] ? +n[1] : -1, q = P[k] && (k !== 'diario' || self.DIA) ? k : 'hoy';
   if (sel != null && !V.dias[sel]) sel = null;
   $('app').innerHTML = alerta() + (i >= 0 ? pHecho(i) : P[q]());
-  const act = i >= 0 ? '' : q;
-  $('nav').innerHTML = [['hoy', 'Hoy'], ['viaje', 'Viaje'], ...(self.DIA ? [['diario', 'Diario']] : []), ['reservas', 'Reservas'], ['ayuda', 'Ayuda']].map(x => `<button data-ir="${x[0]}" class="${x[0] === act ? 'on' : ''}" ${x[0] === act ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${MENU[x[0]]}</svg><span>${x[1]}</span></button>`).join('');
+  const act = i >= 0 ? '' : q === 'pendientes' ? 'viaje' : q;
+  $('nav').innerHTML = pasado() ? `<button class="vuelve" data-ir="hoy"><span>Volver al ${CUAL[pos().es].toLowerCase()}</span></button>` : [['hoy', 'Hoy'], ['viaje', 'Viaje'], ...(self.DIA ? [['diario', 'Diario']] : []), ['reservas', 'Reservas'], ['ayuda', 'Ayuda']].map(x => `<button data-ir="${x[0]}" class="${x[0] === act ? 'on' : ''}" ${x[0] === act ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${MENU[x[0]]}</svg><span>${x[1]}</span></button>`).join('');
   const s = $('dias'), b = s && s.querySelector('.on'); if (b) s.scrollLeft = b.offsetLeft - s.clientWidth / 2 + 24;
   if (quieto) scrollTo(0, y);
   extra('puesto');
 }
-const ir = k => { if (k === 'hoy') sel = null; if ((location.hash.slice(1) || 'hoy') === k) ver(); else location.hash = k; scrollTo(0, 0); };
+const ir = k => { if (k === 'hoy') sel = null; if (donde() === k) ver(); else location.hash = k; scrollTo(0, 0); };
 let tm; const avi = t => { $('av').textContent = t; $('av').hidden = false; clearTimeout(tm); tm = setTimeout(() => $('av').hidden = true, 1800); };
 let antes = null;
 const cerrar = () => { $('mos').hidden = true; $('mos').innerHTML = ''; urls.forEach(u => URL.revokeObjectURL(u)); urls = []; ver(true); if (antes && antes.isConnected) antes.focus(); };
@@ -359,7 +432,7 @@ document.addEventListener('click', e => {
   else if (s.mos) mostrar(V.hoteles[+s.mos]);
   else if (s.rec) verRecuerdo(V.hechos[+s.rec]);
   else if (s.baja) bajar(s.baja);
-  else if (s.dia) { sel = +s.dia; if ((location.hash.slice(1) || 'hoy') === 'hoy') ver(); else location.hash = 'hoy'; scrollTo(0, 0); }
+  else if (s.dia) { sel = +s.dia; if (donde() === 'hoy') ver(); else location.hash = 'hoy'; scrollTo(0, 0); }
   else if (s.cat) { cat = s.cat; ver(true); if (!b.classList.contains('cat')) scrollTo(0, 0); $('app').querySelector(`.cat[data-cat=${cat}]`)?.focus({ preventScroll: true }); }
   else if (s.ir) ir(s.ir);
   else if (s.hacer) HACER[s.hacer]();

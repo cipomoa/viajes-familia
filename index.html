@@ -43,7 +43,13 @@ button,a.b{font:600 15px/1.2 inherit;font-family:inherit;cursor:pointer}
 .cod{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;margin-top:12px;padding:8px 14px;min-height:52px;border:1px dashed var(--soft);border-radius:10px;background:var(--bg);color:var(--ink);text-align:left}
 .cod b{font:600 21px Outfit,system-ui,sans-serif;display:block}.cod small{color:var(--soft);font-weight:400;font-size:13px}
 .ojo{background:var(--warn);color:var(--warnink);border-radius:14px;padding:12px 16px;margin-top:12px}
-.ojo ul{margin:4px 0 0;padding-left:18px}.ojo li{margin:3px 0}
+.ojo ul{list-style:none;margin:6px 0 0;padding:0}.ojo li,.tic,.man{display:flex;gap:10px;align-items:flex-start}.ojo li{padding:6px 0}.ojo li>:last-child,.tic>:nth-child(2),.man>:last-child{flex:1}
+.dos{flex:none;width:28px;display:flex;flex-direction:column;gap:4px}.ojo .dos:empty{align-self:stretch}.ojo .dos:empty:before{content:'';width:6px;height:6px;border-radius:50%;background:currentColor;margin:9px auto}
+.ico.mi{width:28px;height:28px;padding:5px;border-radius:8px}.ico.sol{background:#a86400}
+.cli{display:flex;gap:14px;align-items:center;padding:4px 0 16px}.cli .par{display:flex;gap:6px}.cli .ico{width:52px;height:52px;padding:10px;border-radius:14px}.cli .big{font-size:26px}.cli .t{font-weight:600;font-size:15px;margin-top:3px}.cli .nota{margin-top:1px}
+.pre{border:2px solid #35507c;border-radius:14px;padding:14px 16px 6px;margin-top:12px}.pre h2{margin:0 0 6px}.man{padding:8px 0}
+.tic{padding:10px 0;min-height:48px;border-top:1px solid var(--line);cursor:pointer}.tic input{flex:none;width:26px;height:26px;margin:0;accent-color:var(--act)}.tic input:checked+span{color:var(--soft);text-decoration:line-through}
+.pen{display:grid;grid-template-columns:104px minmax(0,1fr);gap:12px;padding:12px;border-left:5px solid var(--line);background:var(--tint);border-radius:10px;margin-bottom:8px}.pen .t{font-weight:600}.pen .cu b{display:block;font-size:15px;line-height:1.25}.pen .cu small{color:var(--soft);font-size:13px}.pen.ya{border-color:#c98a00;background:var(--warn);color:var(--warnink)}.pen.ya small,.pen.ya .lug,.pen.mal small,.pen.mal .lug{color:inherit}.pen.mal{border-color:#c0392f;background:#fde4e0;color:#6d1a12}
 .it{display:grid;grid-template-columns:82px minmax(0,1fr);gap:10px;padding:14px 0;border-top:1px solid var(--line)}
 .it.ya{opacity:.62}
 .it .h{font-weight:600;font-size:15px}.it .h small{display:block;font-weight:400;color:var(--soft);font-size:13px}
@@ -90,9 +96,13 @@ nav svg{display:block;width:24px;height:24px}nav .on{background:#fff;color:#1b31
 #av[hidden]{display:none}
 /* Barra opaca y fija: sin ella, iOS 26 difumina lo que queda bajo la hora. */
 .barra{position:fixed;top:0;left:0;right:0;z-index:9;background-color:var(--bg);border-bottom:1px solid var(--line);padding-top:env(safe-area-inset-top)}
-.barra div{max-width:520px;margin:0 auto;height:48px;padding:0 8px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.barra>div{max-width:520px;margin:0 auto;height:48px;padding:0 8px;display:flex;align-items:center;justify-content:space-between;gap:8px}
 .barra button{border:0;background:none;color:var(--act);min-height:44px;padding:0 8px;font-size:15px}
-.barra button:last-child{color:var(--soft);font-weight:400;font-size:14px;text-align:right}
+#der{color:var(--soft);font-weight:400;font-size:13px;line-height:1.2;text-align:right;padding:0 4px}
+.barra .cual{flex:none;display:flex;gap:2px;margin:0;height:auto;padding:3px;border-radius:12px;background:var(--tint);border:1px solid var(--line)}.cual button{min-height:36px;padding:0 11px;border-radius:9px;color:var(--ink);font-size:14px;white-space:nowrap}.cual .on{background:#1b3156;color:#fff}
+/* Pasados: todo en marrón, para no confundirse con el viaje que viene. */
+.pas .cual .on,.pas nav{background:#6b4a2b}.pas nav{border-color:#8a6643}.pas .barra{border-bottom:3px solid #6b4a2b}nav .vuelve{background:#fff;color:#4d331b;font-size:16px}
+.todos{border:1px solid currentColor;border-radius:10px;background:none;color:inherit;min-height:44px;padding:0 14px;margin-bottom:14px}
 #app{padding-top:calc(48px + env(safe-area-inset-top))}
 input[type=text]{width:100%;font:18px ui-monospace,monospace;padding:12px;min-height:48px;border:1px solid var(--soft);border-radius:10px;background:var(--bg);color:var(--ink)}
 label.cl{display:block;font-weight:600;margin:20px 0 6px}
@@ -109,7 +119,7 @@ textarea,select,input.t{width:100%;font:16px/1.45 inherit;font-family:inherit;pa
 </style>
 </head>
 <body>
-<header class="barra"><div><button id="izq" data-ir="viajes">Viajes</button><button id="der" data-hacer="leer"></button></div></header>
+<header class="barra"><div><div id="izq" class="cual" role="group" aria-label="Qué viaje ver"></div><button id="der" data-hacer="leer"></button></div></header>
 <main id="app"></main>
 <nav aria-label="Secciones"><div id="nav"></div></nav>
 <div id="mos" role="dialog" aria-modal="true" aria-label="Dirección para mostrar" hidden></div>
