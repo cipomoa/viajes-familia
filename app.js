@@ -194,6 +194,8 @@ const DIBUJO = {
   kayak: ['mar', '<circle cx="12" cy="6" r="2"/><path d="M12 8.500v6M5 13.800l14-5M2 15.500h20c-2.500 5-17.500 5-20 0z"/><path d="M3.300 14.400l2.700-1M18 9.200l2.700-1" stroke-width="3.400"/>'],
   lugar: ['mar', '<path d="M12 21.700c-4.200-4.700-6.800-8.200-6.800-11.900a6.800 6.800 0 0 1 13.600 0c0 3.700-2.600 7.200-6.800 11.900z"/><circle cx="12" cy="9.700" r="2.400"/>'],
   avion: ['marino', `<g transform="rotate(45 12 12)">${AV}</g>`],
+  avioneta: ['mar', '<path fill="#fff" stroke="none" d="M2.500 10.800l2-.300 1.700 1.800 5.300-.600 1-3.900H8.200a.9.900 0 0 1 0-1.800h11.500a.9.900 0 0 1 0 1.800h-2.900l.5 3.500 2.700.500c1.100.2 1.500.9 1.500 1.600 0 1.100-.9 1.600-2 1.600H9.500c-3.200 0-6-1.700-7-4.200z"/><path d="M22.200 9.700v7.200M13 15.200l-1.300 3M16.500 15.200l1 3"/><circle cx="11.500" cy="19" r="1"/><circle cx="17.700" cy="19" r="1"/>'],
+  casa: ['gris', '<path d="M3 11.500 12 4l9 7.500M5.500 10v10h13V10M10 20v-5.500h4V20"/>'],
   cama: ['violeta', '<path d="M2.500 19.500v-14M2.500 16h19v3.500M21.500 16v-3.500a3 3 0 0 0-3-3H10V16"/><circle cx="6.300" cy="11.800" r="2"/>'],
   valija: ['azul', '<rect x="5" y="7" width="14" height="12.500" rx="2.200"/><path d="M9 7V3.500h6V7M9.700 10.800v5M14.300 10.800v5M8 19.500v1.700M16 19.500v1.700"/>'],
   papel: ['ambar', '<rect x="4.800" y="4.300" width="14.400" height="17.200" rx="2.200"/><path d="M9 2.700h6v3.500H9zM8.500 11.300h7M8.500 15.500h7"/>'],
@@ -337,9 +339,33 @@ function pHoy() {
   if (man) o += `<h2>${es ? 'Mañana' : 'Al día siguiente'}</h2><button class="row" data-dia="${i + 1}"><span>${E(man.titulo)}<small>${E(larga(man.f))}${man.clima ? ', ' + E(grados(man.clima)) : ''}</small></span><i>Ver el día</i></button>`;
   return o + extra('enDia', d.f) + '</div>';
 }
+// ---------- El recorrido ----------
+// Por ahora, solo en la muestra. Una línea de paradas que va y viene, como un juego de mesa. Sale entera de HOTELES y VUELOS: acá no hay ningún lugar escrito.
+function paradas() {
+  const H = [...V.hoteles].sort((a, b) => a.de < b.de ? -1 : 1), F = V.vuelos, ext = v => /^(.+?) a (.+?)(?:,|$)/.exec(v.r) || [], idx = f => V.dias.findIndex(d => d.f === f);
+  if (!H.length) return [];
+  const L = H.map(h => { const n = Math.round((fd(h.a) - fd(h.de)) / 864e5), d = V.dias[idx(h.de) + (n > 1 ? 1 : 0)];
+    const v = F.filter(x => x.f === h.de || (x.f < h.de && x.ll.includes(' del ' + fd(h.de).getDate() + '-')));
+    return { t: h.lugar.split(',')[0], de: h.de, a: h.a, c: TIPO[d ? dib(d) : 'vuelo'], i: 'cama', dia: idx(h.de), n: `${n} ${n === 1 ? 'noche' : 'noches'}`,
+      k: v.length ? (v.some(x => /avioneta/i.test(x.cia)) ? 'avioneta' : 'avion') : 'camioneta',
+      f: h.de.slice(0, 7) === h.a.slice(0, 7) ? `${fd(h.de).getDate()} al ${corta(h.a)}` : `${corta(h.de)} al ${corta(h.a)}` }; });
+  const a = F[0], z = F.at(-1), punta = (t, x, k) => ({ t, de: x.f, a: x.f, c: '#4a5364', i: 'casa', dia: idx(x.f), n: k ? 'Llegada' : 'Salida', k, f: corta(x.f) });
+  if (a && a.f <= H[0].de && ext(a)[1]) L.unshift(punta(ext(a)[1], a, ''));
+  if (z && z.f >= H.at(-1).a && ext(z)[2]) L.push(punta(ext(z)[2], z, 'avion'));
+  return L;
+}
+function recorrido() {
+  const L = paradas(); if (L.length < 3) return '';
+  const X = [70, 180, 290], alto = 122, y = i => 30 + Math.floor(i / 3) * alto, x = i => X[Math.floor(i / 3) % 2 ? 2 - i % 3 : i % 3], hoy = iso(ahora()), p = pos().es;
+  const aca = p === 'hoy' || p === 'hueco' ? L.findLastIndex(s => s.de <= hoy) : p === 'despues' ? L.length : -1;
+  const tramo = i => i % 3 ? `M${x(i - 1)} ${y(i - 1)}L${x(i)} ${y(i)}` : (b => `M${x(i - 1)} ${y(i - 1)}C${b} ${y(i - 1)} ${b} ${y(i)} ${x(i)} ${y(i)}`)(x(i) === 290 ? 366 : -6);
+  const medio = i => i % 3 ? [(x(i - 1) + x(i)) / 2, y(i)] : [x(i) === 290 ? 347 : 13, (y(i - 1) + y(i)) / 2];
+  const pc = v => (v / 3.6).toFixed(2) + '%', usa = [...new Set(L.map(s => s.k).filter(Boolean))], N = { avion: 'Avión', avioneta: 'Avioneta', camioneta: 'Camioneta' };
+  return `<h2>El recorrido</h2><div class="rec" style="height:${y(L.length - 1) + 82}px"><svg viewBox="0 0 360 ${y(L.length - 1) + 82}" preserveAspectRatio="none" fill="none" stroke-width="3" stroke-linecap="round" aria-hidden="true">${L.map((s, i) => i ? `<path d="${tramo(i)}" vector-effect="non-scaling-stroke" class="${i <= aca ? 'hecho' : ''}" stroke="#8b95a6" ${i <= aca ? '' : 'stroke-dasharray="1 8"'}/>` : '').join('')}</svg>${L.map((s, i) => i ? `<span class="por" style="left:${pc(medio(i)[0])};top:${medio(i)[1]}px">${icono(s.k)}</span>` : '').join('')}${L.map((s, i) => `<button class="par1 ${i === aca ? 'aca' : i < aca ? 'fue' : ''}" data-dia="${s.dia}" style="left:${pc(x(i))};top:${y(i) - 22}px;--k:${s.c}" ${i === aca ? 'aria-current="step"' : ''}><span class="bola">${icono(s.i)}</span><b>${E(s.t)}</b><small>${E(s.f)}<br>${i === aca ? 'Están acá' : E(s.n)}</small></button>`).join('')}</div><p class="nota leyenda">${usa.map(k => `<span>${icono(k, 'mi')}${N[k]}</span>`).join('')}</p>`;
+}
 function pViaje() {
   const p = pos(), a = V.dias[0], z = V.dias.at(-1);
-  return cab(dib(V.dias[Math.min(3, V.dias.length - 1)]), V.t, `${corta(a.f)} al ${corta(z.f)} de ${z.f.slice(0, 4)}`) + `<div class="in">${V.pend.length ? `<button class="row" style="border-top:0" data-ir="pendientes"><span>Pendientes<small>${E(V.pend[0].t)}</small></span><i>Ver los ${V.pend.length}</i></button>` : ''}<h2>Día por día</h2>${V.dias.map((d, i) => `<button class="row" data-dia="${i}"><span>${E(d.titulo)}<small>${E(noche(d.f)?.lugar || d.pais)}</small></span><i>${DS[fd(d.f).getDay()]} ${corta(d.f)}${p.es === 'hoy' && i === p.i ? '<br><b>Hoy</b>' : ''}</i></button>`).join('')}</div>`;
+  return cab(dib(V.dias[Math.min(3, V.dias.length - 1)]), V.t, `${corta(a.f)} al ${corta(z.f)} de ${z.f.slice(0, 4)}`) + `<div class="in">${M ? recorrido() : ''}${V.pend.length ? `<button class="row" style="margin-top:18px" data-ir="pendientes"><span>Pendientes<small>${E(V.pend[0].t)}</small></span><i>Ver los ${V.pend.length}</i></button>` : ''}<h2>Día por día</h2>${V.dias.map((d, i) => `<button class="row" data-dia="${i}"><span>${E(d.titulo)}<small>${E(noche(d.f)?.lugar || d.pais)}</small></span><i>${DS[fd(d.f).getDay()]} ${corta(d.f)}${p.es === 'hoy' && i === p.i ? '<br><b>Hoy</b>' : ''}</i></button>`).join('')}</div>`;
 }
 // Reservas por categoría. Traslados, paseos y safari salen de las filas del día, según su tipo; las ideas sueltas no cuentan.
 const LISTO = /^(reservado|comprado|confirmado|listo|pagado)/i;
@@ -358,11 +384,29 @@ function pRes() {
   const ver1 = c => `<h2 class="cin">${icono(c.i)}${c.n}</h2>${c.L.map(c.f).join('')}`;
   return `<div class="in"><h1 style="padding-top:20px">Reservas</h1><div class="cats">${[T, ...C].map(c => `<button class="cat ${DIBUJO[c.i][0]}" data-cat="${c.k}" aria-pressed="${c.k === cat}">${icono(c.i)}<span><b>${c.n}${c.k === cat ? '<i aria-hidden="true">✓</i>' : ''}</b><small>${c.p ? `${c.p} de ${c.L.length} ${c.p === 1 ? 'pendiente' : 'pendientes'}` : `${c.L.length} ${c.L.length === 1 ? 'lista' : 'listas'}`}</small></span></button>`).join('')}</div><p class="lug" style="margin-top:14px">Todas las horas están en hora local.${['todas', 'vuelos'].includes(cat) ? ' En los vuelos, la salida es la hora de la ciudad de donde salen; la llegada, la de la ciudad adonde llegan.' : ''}</p>${C.filter(c => cat === 'todas' || c.k === cat).map(ver1).join('')}${cat === 'todas' ? '' : '<button class="b" data-cat="todas">Ver todas las reservas</button>'}</div>`;
 }
+// Ayuda por categoría y por país. Cada contacto se ubica solo: por el lugar que dice la planilla o por el día de su nota.
+const AYUDA = [['emergencias', 'Emergencias', 'celular'], ['embajadas', 'Embajadas', 'consulado'], ['paseos', 'Safari y paseos', 'camioneta'], ['traslados', 'Traslados y taxis', 'taxi'], ['papeles', 'Papeles', 'papel', 'violeta'], ['consejos', 'Consejos', 'enchufe', 'mar']];
+let ayu = 'emergencias', donde1 = null;
+function ayudas() {
+  const P = [...new Set(V.dias.map(d => d.pais).filter(x => x && !/^en /i.test(x)))], L = [];
+  const porDia = t => [...new Set([...(t || '').matchAll(/(\d{1,2})-([a-z]{3})/g)].map(m => (V.dias.find(d => corta(d.f) === `${+m[1]} ${m[2]}`) || {}).pais).filter(Boolean))];
+  const conSafari = () => [...new Set(V.dias.filter(d => d.items.some(x => /^safari$/i.test(x.t))).map(d => d.pais))];
+  for (const [g, X] of V.ayuda) for (const x of X) {
+    const esPais = P.includes(g), k = /seguro/i.test(g) ? 'emergencias' : esPais || x.tels.every(([, t, s]) => s || t.length < 6) ? (pista(x.q) === 'consulado' ? 'embajadas' : 'emergencias') : /traslad|taxi|\bvan/i.test(g) ? 'traslados' : 'paseos';
+    L.push({ k, g: esPais ? g : '', p: esPais ? [g] : /^operador/i.test(g) ? conSafari() : porDia(x.nota), h: contacto(x, g) });
+  }
+  for (const x of V.info) L.push({ k: /visa|seguro|declaraci|formulario|regreso/i.test(x.t) ? 'papeles' : /taxi|traslad/i.test(x.t) ? 'traslados' : 'consejos', g: '', p: P.filter(y => x.t.includes(y)),
+    h: `<div class="card" style="margin-top:12px"><h3 class="cin">${icono(pista(x.t))}${E(x.t)}</h3><p style="margin-top:6px">${E(x.d)}</p>${x.w ? `<div class="acc">${abrir(x.w)}</div>` : ''}</div>` });
+  return { P: P.filter(y => L.some(x => x.g === y)), L };
+}
 function pAyuda() {
-  const p = pos(), pais = p.es === 'hoy' ? V.dias[p.i].pais : '', G = [...V.ayuda].sort((a, b) => (b[0] === pais) - (a[0] === pais));
+  const p = pos(), { P, L } = ayudas(), aca = p.es === 'hoy' ? V.dias[p.i].pais : '', pais = donde1 ?? (P.includes(aca) ? aca : ''), va = x => !pais || !x.p.length || x.p.includes(pais);
   const si = (b, t, n) => `<div class="q" style="grid-template-columns:1fr auto"><span>${t}</span><b>${b === null ? 'Sin dato' : b ? 'Sí' : n || 'No'}</b></div>`;
-  return `<div class="in"><h1 style="padding-top:20px">Ayuda</h1>${G.map(([g, L]) => `<h2>${E(g)}</h2>${L.map(x => contacto(x, g)).join('')}`).join('')}${V.info.length ? '<h2>Papeles y consejos</h2>' : ''}${V.info.map(x => `<div class="card"><h3 class="cin">${icono(pista(x.t))}${E(x.t)}</h3><p style="margin-top:6px">${E(x.d)}</p>${x.w ? `<div class="acc">${abrir(x.w)}</div>` : ''}</div>`).join('')}
-<h2>Este teléfono</h2>${si(listo, 'Abre sin señal')}${si(protegido, 'Guardado protegido', 'Todavía no')}${si(true, 'Última lectura').replace('<b>Sí</b>', `<b>${E(cuando(leidoEl))}</b>`)}${conRec().length ? si(conRec().every(v => completo(v.rec)), 'Recuerdos guardados').replace(/<b>.*<\/b>/, `<b>${conRec().filter(v => completo(v.rec)).length} de ${conRec().length}</b>`) : ''}${self.DIA && !M ? si(true, 'Diario').replace('<b>Sí</b>', `<b>${extra('faltan') ? `${extra('faltan')} sin subir` : 'Todo subido'}</b>`) : ''}<p class="nota">El mapa se baja aparte, antes de viajar, en Google Maps.</p><div class="acc"><button class="b p" data-hacer="leer">Leer la planilla ahora</button>${self.RECUERDOS && conRec().some(v => !completo(v.rec)) ? `<button class="b" data-hacer="todos" ${bajando ? 'disabled' : ''}>${bajando ? 'Bajando recuerdos…' : 'Bajar todos los recuerdos'}</button>` : ''}<button class="b" data-hacer="borrar">Borrar de este teléfono</button></div></div>`;
+  const C = AYUDA.map(([k, n, i, col]) => ({ k, n, i, col: col || DIBUJO[i][0], L: L.filter(x => x.k === k && va(x)) })), c = C.find(x => x.k === ayu), G = c ? [...new Set(c.L.map(x => x.g))].sort((x, y) => (P.indexOf(x) + 1 || 99) - (P.indexOf(y) + 1 || 99)) : [];
+  return `<div class="in"><h1 style="padding-top:20px">Ayuda</h1>${P.length > 1 ? `<div class="pais" role="group" aria-label="País">${['', ...P].map(x => `<button data-pais="${E(x)}" class="${x === pais ? 'on' : ''}" aria-pressed="${x === pais}">${E(x || 'Todos')}</button>`).join('')}</div>` : ''}
+<div class="cats">${C.map(x => `<button class="cat ${x.col}" data-ayu="${x.k}" aria-pressed="${x.k === ayu}" ${x.L.length ? '' : 'disabled'}>${icono(x.i)}<span><b>${x.n}${x.k === ayu ? '<i aria-hidden="true">✓</i>' : ''}</b></span></button>`).join('')}</div>
+${c ? `<h2 class="cin">${icono(c.i)}${c.n}</h2>${c.L.length ? '' : `<p class="lug">Nada para ${E(pais)}.</p>`}${G.map(g => `${g && G.length > 1 ? `<h3 class="grupo">${E(g)}</h3>` : !g && G.length > 1 && G[0] ? '<h3 class="grupo">Para todo el viaje</h3>' : ''}${c.L.filter(x => x.g === g).map(x => x.h).join('')}`).join('')}` : ''}
+${ayu === 'telefono' ? `<h2>Este teléfono</h2>${si(listo, 'Abre sin señal')}${si(protegido, 'Guardado protegido', 'Todavía no')}${si(true, 'Última lectura').replace('<b>Sí</b>', `<b>${E(cuando(leidoEl))}</b>`)}${conRec().length ? si(conRec().every(v => completo(v.rec)), 'Recuerdos guardados').replace(/<b>.*<\/b>/, `<b>${conRec().filter(v => completo(v.rec)).length} de ${conRec().length}</b>`) : ''}${self.DIA && !M ? si(true, 'Diario').replace('<b>Sí</b>', `<b>${extra('faltan') ? `${extra('faltan')} sin subir` : 'Todo subido'}</b>`) : ''}<p class="nota">El mapa se baja aparte, antes de viajar, en Google Maps.</p><div class="acc"><button class="b p" data-hacer="leer">Leer la planilla ahora</button>${self.RECUERDOS && conRec().some(v => !completo(v.rec)) ? `<button class="b" data-hacer="todos" ${bajando ? 'disabled' : ''}>${bajando ? 'Bajando recuerdos…' : 'Bajar todos los recuerdos'}</button>` : ''}<button class="b" data-hacer="borrar">Borrar de este teléfono</button></div>` : '<button class="row" style="margin-top:24px" data-ayu="telefono"><span>Este teléfono<small>Última lectura, recuerdos guardados y borrar</small></span><i>Ver</i></button>'}</div>`;
 }
 function pViajes() {
   return `<div class="in"><h1 style="padding-top:20px">Viajes pasados</h1><p class="lug" style="margin-bottom:16px">Los que ya hicieron en familia.</p>${V.hechos.map((v, i) => `<button class="vj" style="--k:${PALETA[i % PALETA.length]}" data-ir="hecho-${i}"><b>${E(v.t)}</b><small>${E(v.s)}<br>${E(v.q)}${v.rec ? '<br>Con recuerdo' : ''}</small></button>`).join('')}${V.antes.length ? '<h2>Más atrás</h2>' : ''}${V.antes.map(x => `<div class="q"><b>${E(x.a)}</b><span>${E(x.t)}${x.q ? `, ${E(x.q)}` : ''}</span></div>`).join('')}</div>`;
@@ -433,6 +477,8 @@ document.addEventListener('click', e => {
   else if (s.rec) verRecuerdo(V.hechos[+s.rec]);
   else if (s.baja) bajar(s.baja);
   else if (s.dia) { sel = +s.dia; if (donde() === 'hoy') ver(); else location.hash = 'hoy'; scrollTo(0, 0); }
+  else if (s.ayu) { ayu = s.ayu; ver(true); $('app').querySelector(`[data-ayu=${ayu}]`)?.focus({ preventScroll: true }); if (ayu === 'telefono') scrollTo(0, 0); }
+  else if (s.pais != null) { donde1 = s.pais; ver(true); }
   else if (s.cat) { cat = s.cat; ver(true); if (!b.classList.contains('cat')) scrollTo(0, 0); $('app').querySelector(`.cat[data-cat=${cat}]`)?.focus({ preventScroll: true }); }
   else if (s.ir) ir(s.ir);
   else if (s.hacer) HACER[s.hacer]();
