@@ -356,7 +356,7 @@ const plazo = n => n < -1 ? `Venció hace ${-n} días` : n === -1 ? 'Venció aye
 const pendiente = x => { const n = dif(x.f); return `<div class="pen ${n < 0 ? 'mal' : n <= 7 ? 'ya' : ''}"><div class="cu"><b>${plazo(n)}</b><small>${DS[fd(x.f).getDay()]} ${corta(x.f)}</small></div><div><p class="t">${E(x.t)}</p>${x.d ? `<p class="lug">${E(x.d)}</p>` : ''}${x.e ? `<span class="est">${E(x.e)}</span>` : ''}</div></div>`; };
 function urgentes() {
   const L = V.pend; if (!L.length) return '';
-  return `<h2>Lo más urgente</h2>${L.slice(0, 3).map(pendiente).join('')}${L.length > 3 ? `<button class="b" style="margin-top:12px" data-ir="pendientes">Ver los ${L.length} pendientes</button>` : ''}`;
+  return `<h2>Lo más urgente</h2>${L.slice(0, 3).map(pendiente).join('')}${L.length > 3 ? `<button class="b ancho" data-ir="pendientes">Ver los ${L.length} pendientes</button>` : ''}`;
 }
 function pPend() {
   const G = [['Vencidos', n => n < 0], ['Los próximos 7 días', n => n >= 0 && n <= 7], ['Más adelante', n => n > 7]].map(([t, r]) => [t, V.pend.filter(x => r(dif(x.f)))]);
