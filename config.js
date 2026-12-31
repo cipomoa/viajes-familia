@@ -5,4 +5,4 @@ self.RECUERDOS = 'https://script.google.com/macros/s/AKfycbzL7SWwPIeP_keNR5Dm3eL
 // Los álbumes viven en el mismo archivo que los recuerdos. Pasa a true cuando la hoja de fotos esté subida.
 self.ALBUMES = true;
 // Dirección del diario. Vacía: el diario no aparece. Tampoco entrega nada sin la clave.
-self.DIARIO = '';
+self.DIARIO = 'https://script.google.com/macros/s/AKfycbxZWorG41lCxYAa8p2rHjFladpRWF8t22jYpU-4toLOnzb4K5WGv73dAsMUUtGCssFv/exec';

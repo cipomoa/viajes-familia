@@ -190,9 +190,9 @@ async function verFotos(v) {
 function pFotos(n) {
   const grande = n != null; if (grande) cual = (n + fotos.length) % fotos.length;
   $('mos').innerHTML = `<div class="cierra"><button class="b p" data-hacer="${grande ? 'mini' : 'cerrar'}">${grande ? 'Todas' : 'Cerrar'}</button><span>${grande ? `${cual + 1} de ${fotos.length}` : E(deQuien)}</span></div>`
-    + (grande ? `<img class="grande" src="${E(fotos[cual])}" alt="Foto ${cual + 1} de ${fotos.length}"><div class="pasa"><button class="b" data-foto="${cual - 1}">Anterior</button><button class="b" data-foto="${cual + 1}">Siguiente</button></div>`
-      : `<div class="mini">${fotos.map((u, k) => `<button data-foto="${k}" aria-label="Foto ${k + 1} de ${fotos.length}"><img src="${E(u)}" alt="" loading="lazy"></button>`).join('')}</div>`);
-  if (grande) $('mos').scrollTop = 0; else $('mos').querySelector(`[data-foto="${cual}"]`)?.scrollIntoView({ block: 'center' });
+    + (grande ? `<img class="grande" src="${E(fotos[cual])}" alt="Foto ${cual + 1} de ${fotos.length}"><div class="pasa"><button class="b" data-alb="${cual - 1}">Anterior</button><button class="b" data-alb="${cual + 1}">Siguiente</button></div>`
+      : `<div class="mini">${fotos.map((u, k) => `<button data-alb="${k}" aria-label="Foto ${k + 1} de ${fotos.length}"><img src="${E(u)}" alt="" loading="lazy"></button>`).join('')}</div>`);
+  if (grande) $('mos').scrollTop = 0; else $('mos').querySelector(`[data-alb="${cual}"]`)?.scrollIntoView({ block: 'center' });
   $('mos').querySelector('button').focus({ preventScroll: true });
 }
 
@@ -546,7 +546,7 @@ document.addEventListener('click', e => {
   else if (s.mos) mostrar(V.hoteles[+s.mos]);
   else if (s.rec) verRecuerdo(V.hechos[+s.rec]);
   else if (s.fotos) { cual = 0; verFotos(V.hechos[+s.fotos]); }
-  else if (s.foto) pFotos(+s.foto);
+  else if (s.alb) pFotos(+s.alb);
   else if (s.baja) bajar(s.baja);
   else if (s.dia) { sel = +s.dia; if (donde() === 'hoy') ver(); else location.hash = 'hoy'; scrollTo(0, 0); }
   else if (s.ayu) { ayu = s.ayu; ver(true); $('app').querySelector(`[data-ayu=${ayu}]`)?.focus({ preventScroll: true }); if (ayu === 'telefono') scrollTo(0, 0); }
