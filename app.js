@@ -150,7 +150,7 @@ async function bajar(id) {
       if (de && await c.match(ruta(id, n))) { n++; continue; }
       const corte = new AbortController(), t = setTimeout(() => corte.abort(), 60000); let r;
       try { r = await (await fetch(self.RECUERDOS, { method: 'POST', body: JSON.stringify({ clave, recuerdo: id, desde: n }), redirect: 'follow', credentials: 'omit', signal: corte.signal })).json(); } finally { clearTimeout(t); }
-      if (!r || r.ok !== true || !(r.de > 0) || !Array.isArray(r.hojas) || !r.hojas.length || r.hojas[0].n !== n) { mal = r && r.motivo === 'clave' ? 'La clave no sirve para los recuerdos.' : 'Este recuerdo no se pudo leer.'; break; }
+      if (!r || r.ok !== true || !(r.de > 0) || !Array.isArray(r.hojas) || !r.hojas.length || r.hojas[0].n !== n) { mal = r && r.motivo === 'clave' ? 'La clave no sirve para los recuerdos.' : 'No se pudo leer. Probá de nuevo más tarde.'; break; }
       de = r.de; await c.put(ruta(id, 0), new Response(String(de)));
       for (const h of r.hojas) await c.put(ruta(id, h.n), new Response(bytes(h.b), { headers: { 'Content-Type': 'image/webp' } }));
       n = r.hojas.at(-1).n + 1; avance = `${Math.min(n - 1, de)} de ${de}`; pinta();
@@ -167,11 +167,33 @@ async function verRecuerdo(v) {
   $('mos').innerHTML = `<div class="cierra"><button class="b p" data-hacer="cerrar">Cerrar</button><span>${E(v.t)}, ${E(v.a)}</span></div><div class="hojas">${img.map((u, i) => `<img src="${E(u)}" alt="Hoja ${i + 1} de ${de}" loading="lazy">`).join('')}</div><p class="nota">Abrí los dedos para agrandar, o girá el teléfono.</p>`;
   $('mos').setAttribute('aria-label', 'Recuerdo de ' + v.t); $('mos').hidden = false; $('mos').scrollTop = 0; $('mos').querySelector('button').focus();
 }
+// Un recuerdo o un álbum: bajar una vez, después ver sin señal. El álbum usa el mismo camino, con “-fotos” al final.
+function pBaja(id, i, T) {
+  const h = hojas[id];
+  return completo(id) ? `<button class="b p" data-${T.ver}="${i}">${T.abre}</button><p class="nota">${h.de} ${T.cosa}. ${M ? 'En esta muestra pide internet.' : 'Se ve también sin señal.'}</p>`
+    : bajando === id ? `<button class="b" disabled>Bajando${avance ? `, ${avance}` : '…'}</button>` : self.RECUERDOS ? `<button class="b p" data-baja="${E(id)}">${T.baja}</button><p class="nota">${h && h.hay ? `Ya hay ${h.hay} de ${h.de} ${T.cosa}. Sigue desde ahí.` : 'Conviene con wifi. Después se ve sin señal.'}</p>` : '<p class="nota">Todavía no está conectado.</p>';
+}
+const album = v => v.rec + '-fotos';
 function pRecuerdo(v, i) {
   if (!v.rec) return '';
-  const h = hojas[v.rec], b = completo(v.rec) ? `<button class="b p" data-rec="${i}">Ver el recuerdo</button><p class="nota">${h.de} hojas. ${M ? 'En esta muestra pide internet.' : 'Se ve también sin señal.'}</p>`
-    : bajando === v.rec ? `<button class="b" disabled>Bajando${avance ? `, ${avance}` : '…'}</button>` : self.RECUERDOS ? `<button class="b p" data-baja="${E(v.rec)}">Bajar el recuerdo</button><p class="nota">${h && h.hay ? `Ya hay ${h.hay} de ${h.de} hojas. Sigue desde ahí.` : 'Conviene con wifi. Después se ve sin señal.'}</p>` : '<p class="nota">Todavía no está conectado.</p>';
-  return `<h2>El recuerdo</h2>${b}`;
+  return `<h2>El recuerdo</h2>${pBaja(v.rec, i, { ver: 'rec', abre: 'Ver el recuerdo', baja: 'Bajar el recuerdo', cosa: 'hojas' })}`
+    + (self.ALBUMES || hojas[album(v)] ? `<h2>Las fotos</h2>${pBaja(album(v), i, { ver: 'fotos', abre: 'Ver las fotos', baja: 'Bajar las fotos', cosa: 'fotos' })}` : '');
+}
+// El álbum: todas en miniatura; al tocar una, grande, con anterior y siguiente.
+let fotos = [], cual = 0, deQuien = '';
+async function verFotos(v) {
+  antes = document.activeElement; const id = album(v), de = hojas[id].de; fotos = [];
+  if (M) fotos = await M.traer(id);
+  else { const c = await caches.open(REC); for (let n = 1; n <= de; n++) { const x = await c.match(ruta(id, n)); if (x) fotos.push(URL.createObjectURL(await x.blob())); } urls = fotos; }
+  deQuien = `${v.t}, ${v.a}`; $('mos').setAttribute('aria-label', 'Fotos de ' + v.t); $('mos').hidden = false; pFotos();
+}
+function pFotos(n) {
+  const grande = n != null; if (grande) cual = (n + fotos.length) % fotos.length;
+  $('mos').innerHTML = `<div class="cierra"><button class="b p" data-hacer="${grande ? 'mini' : 'cerrar'}">${grande ? 'Todas' : 'Cerrar'}</button><span>${grande ? `${cual + 1} de ${fotos.length}` : E(deQuien)}</span></div>`
+    + (grande ? `<img class="grande" src="${E(fotos[cual])}" alt="Foto ${cual + 1} de ${fotos.length}"><div class="pasa"><button class="b" data-foto="${cual - 1}">Anterior</button><button class="b" data-foto="${cual + 1}">Siguiente</button></div>`
+      : `<div class="mini">${fotos.map((u, k) => `<button data-foto="${k}" aria-label="Foto ${k + 1} de ${fotos.length}"><img src="${E(u)}" alt="" loading="lazy"></button>`).join('')}</div>`);
+  if (grande) $('mos').scrollTop = 0; else $('mos').querySelector(`[data-foto="${cual}"]`)?.scrollIntoView({ block: 'center' });
+  $('mos').querySelector('button').focus({ preventScroll: true });
 }
 
 // ---------- Dibujos ----------
@@ -512,7 +534,7 @@ function mostrar(h) {
   $('mos').hidden = false; $('mos').querySelector('button').focus();
 }
 const HACER = {
-  sube() { scrollTo(0, 0); },
+  sube() { scrollTo(0, 0); }, mini() { pFotos(); },
   cerrar, igual() { igual = true; ver(); $('clave').focus(); },
   async todos() { for (const v of conRec()) if (!completo(v.rec) && !await bajar(v.rec)) break; },
   leer() { if (M) return avi('En la muestra no se lee la planilla'); leer(lee('viajes-clave')); },
@@ -523,6 +545,8 @@ document.addEventListener('click', e => {
   if (s.copy) { const no = () => avi('No se pudo copiar'); if (navigator.clipboard) navigator.clipboard.writeText(s.copy).then(() => avi('Copiado'), no); else no(); }
   else if (s.mos) mostrar(V.hoteles[+s.mos]);
   else if (s.rec) verRecuerdo(V.hechos[+s.rec]);
+  else if (s.fotos) { cual = 0; verFotos(V.hechos[+s.fotos]); }
+  else if (s.foto) pFotos(+s.foto);
   else if (s.baja) bajar(s.baja);
   else if (s.dia) { sel = +s.dia; if (donde() === 'hoy') ver(); else location.hash = 'hoy'; scrollTo(0, 0); }
   else if (s.ayu) { ayu = s.ayu; ver(true); $('app').querySelector(`[data-ayu=${ayu}]`)?.focus({ preventScroll: true }); if (ayu === 'telefono') scrollTo(0, 0); }
@@ -534,6 +558,10 @@ document.addEventListener('click', e => {
 document.addEventListener('submit', async e => { e.preventDefault(); const c = $('clave').value.trim(); if (!c || leyendo) return; aviso = ''; const p = leer(c); $('ent').disabled = true; $('ent').textContent = 'Leyendo…'; if (await p) { location.hash = ''; scrollTo(0, 0); } });
 document.addEventListener('change', e => { const k = e.target.dataset.k; if (k) e.target.checked ? pone(k, 1) : saca(k); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('mos').hidden) cerrar(); });
+// En la foto grande, deslizar el dedo pasa a la otra. Con dos dedos se agranda y no pasa.
+let dedo = null;
+$('mos').addEventListener('touchstart', e => { dedo = e.touches.length === 1 && $('mos').querySelector('.grande') && !(self.visualViewport && visualViewport.scale > 1.05) ? [e.touches[0].clientX, e.touches[0].clientY] : null; }, { passive: true });
+$('mos').addEventListener('touchend', e => { if (!dedo) return; const t = e.changedTouches[0], x = t.clientX - dedo[0], y = t.clientY - dedo[1]; dedo = null; if (Math.abs(x) > 50 && Math.abs(x) > 2 * Math.abs(y)) pFotos(cual + (x < 0 ? 1 : -1)); }, { passive: true });
 addEventListener('hashchange', () => ver());
 addEventListener('online', () => { barra(); alDia(); }); addEventListener('offline', barra);
 // Al volver a la app: cambia el día si pasó la medianoche y relee si hace falta.
