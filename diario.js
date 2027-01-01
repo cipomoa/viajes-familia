@@ -20,7 +20,10 @@ const guardaFoto = async (n, b) => { if (M) return void mem.set(n, b); await (aw
 const traeFoto = async n => { if (M) return mem.get(n) || null; const r = await (await caja()).match(dir(n)); return r ? r.blob() : null; };
 const quitaFoto = async n => { const u = urls.get(n); if (u) { urls.delete(n); if (!M) URL.revokeObjectURL(u); } if (M) return void mem.delete(n); try { await (await caja()).delete(dir(n)); } catch {} };
 const texto = b => new Promise((si, no) => { const l = new FileReader(); l.onload = () => si(l.result); l.onerror = no; l.readAsDataURL(b); });
-const lista = () => Object.values(L.e).filter(e => !e.b).sort((a, b) => a.f < b.f ? -1 : a.f > b.f ? 1 : a.t - b.t);
+// Un animal del álbum es una historia más, con este texto: así viaja por el mismo camino y en la hoja se entiende.
+const ANIMAL = /^Animal: [^\[\]]{1,80} \[([a-z]{2,20})\]$/, animal = e => (ANIMAL.exec(e.x || '') || [])[1];
+const todas = () => Object.values(L.e).filter(e => !e.b).sort((a, b) => a.f < b.f ? -1 : a.f > b.f ? 1 : a.t - b.t);
+const lista = () => todas().filter(e => !animal(e));
 const faltan = () => Object.values(L.e).filter(e => e.p || e.fp).length;
 
 // Achica la foto. Al redibujarla se pierden los datos ocultos, entre ellos la ubicación.
@@ -86,7 +89,7 @@ async function sincro(aMano) {
 }
 
 // ---------- Pantallas ----------
-const estado = () => { const n = faltan(); return M ? 'Muestra: las historias son inventadas y lo que agregues no se guarda.' : en ? 'Subiendo…' : n ? `${n === 1 ? 'Falta subir 1 historia' : `Faltan subir ${n} historias`}. ${dijo || 'Suben con señal y la app abierta.'}` : dijo || 'Todo subido.'; };
+const estado = () => { const n = faltan(), h = Object.values(L.e).filter(e => (e.p || e.fp) && !e.b && !animal(e)).length; return M ? 'Muestra: las historias son inventadas y lo que agregues no se guarda.' : en ? 'Subiendo…' : n ? `${h !== n ? (n === 1 ? 'Falta subir 1 cosa' : `Faltan subir ${n} cosas`) : n === 1 ? 'Falta subir 1 historia' : `Faltan subir ${n} historias`}. ${dijo || 'Suben con señal y la app abierta.'}` : dijo || 'Todo subido.'; };
 function tarjeta(e) {
   const u = e.u || urls.get(e.id), pie = [e.q, e.l, e.h].filter(Boolean).map(E).join(' · ');
   const f = e.foto ? `<img data-foto="${E(e.id)}" ${u ? `src="${E(u)}"` : ''} style="aspect-ratio:${+e.r > 0 ? +e.r : 1.333}" alt="Foto de ${E(e.q)}">` : e.r > 0 && !e.mia ? '<p class="nota">La foto todavía no subió.</p>' : '';
@@ -101,8 +104,8 @@ const DIA = self.DIA = {
   // El mismo cuaderno, arriba de cada día: se cuenta sin bajar hasta el final.
   atajo: f => `<button class="ata" data-d="nueva" data-f="${E(f)}" aria-label="Contar algo de este día en el diario">${A.icono('diario')}<small>Contar</small></button>`,
   pantalla() {
-    const T = lista(), D = [...new Set(T.map(e => e.f))].reverse();
-    return `<div class="in"><h1 class="cin" style="padding-top:20px">${A.icono('diario')}Diario</h1><p class="lug">${E(estado())}</p><button class="con-d" data-d="nueva">${A.icono('diario')}<span><b>Contar algo</b><small>Una foto y lo que pasó</small></span></button>${M || en ? '' : '<div class="acc"><button class="b" data-d="subir">Subir y leer ahora</button></div>'}${T.length ? '' : '<p class="nota">Todavía no hay historias. Elegí una foto y contá qué pasó.</p>'}${D.map(f => { const d = A.V.dias.find(x => x.f === f); return `<h2>${E(A.larga(f))}</h2>${d ? `<p class="lug" style="margin:-6px 0 10px">${E(d.titulo)}</p>` : ''}${T.filter(e => e.f === f).map(tarjeta).join('')}`; }).join('')}</div>`;
+    const T = lista(), D = [...new Set([...T, ...DIA.animales.lista()].map(e => e.f))].sort().reverse(), fauna = f => { try { return self.FAUNA.tira(f); } catch { return ''; } };
+    return `<div class="in"><h1 class="cin" style="padding-top:20px">${A.icono('diario')}Diario</h1><p class="lug">${E(estado())}</p><button class="con-d" data-d="nueva">${A.icono('diario')}<span><b>Contar algo</b><small>Una foto y lo que pasó</small></span></button>${M || en ? '' : '<div class="acc"><button class="b" data-d="subir">Subir y leer ahora</button></div>'}${D.length ? '' : '<p class="nota">Todavía no hay historias. Elegí una foto y contá qué pasó.</p>'}${D.map(f => { const d = A.V.dias.find(x => x.f === f); return `<h2>${E(A.larga(f))}</h2>${d ? `<p class="lug" style="margin:-6px 0 10px">${E(d.titulo)}</p>` : ''}${fauna(f)}${T.filter(e => e.f === f).map(tarjeta).join('')}`; }).join('')}</div>`;
   },
   // Después de dibujar: cada foto se abre recién cuando está por verse.
   puesto() {
@@ -110,6 +113,17 @@ const DIA = self.DIA = {
     const F = [...document.querySelectorAll('[data-foto]:not([src])')];
     if (!self.IntersectionObserver) return F.forEach(abre);
     const o = new IntersectionObserver(L => L.forEach(x => { if (x.isIntersecting) { o.unobserve(x.target); abre(x.target); } }), { rootMargin: '800px' }); F.forEach(i => o.observe(i));
+  },
+  // Lo que usa el álbum. Cada teléfono cambia o saca solo lo que marcó él.
+  animales: {
+    lista: () => todas().map(e => ({ k: animal(e), id: e.id, f: e.f, h: e.h, q: e.q, t: e.t, mia: !!e.mia, p: !!e.p })).filter(e => e.k).sort((a, b) => a.t - b.t),
+    poner(k, nombre, f, h, l) {
+      if (!M && !mio()) return ''; const id = 'h' + azar(12).slice(1);
+      L.e[id] = { id, f, h, l, q: '', x: `Animal: ${nombre} [${k}]`, v: 1, t: M ? A.ahora().getTime() + Object.keys(L.e).length : Date.now(), r: 0, foto: false, mia: true, p: !M, fp: false };
+      if (!anota()) { delete L.e[id]; return ''; } sincro(); return id;
+    },
+    quien(id, q) { const e = L.e[id]; if (!e || !e.mia) return; const antes = { ...e }; Object.assign(e, { q, v: e.v + 1, p: !M }); if (!anota()) L.e[id] = antes; sincro(); },
+    sacar(id) { const e = L.e[id]; if (!e || !e.mia) return; if (M) return void delete L.e[id]; const antes = { ...e }; Object.assign(e, { b: true, x: '', q: '', p: true, v: e.v + 1 }); if (!anota()) L.e[id] = antes; sincro(); }
   },
   async limpiar() { tanda++; L = { hasta: 0, e: {} }; urls.clear(); if (self.caches) await caches.delete(CAJA).catch(() => {}); }
 };

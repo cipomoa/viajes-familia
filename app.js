@@ -40,10 +40,11 @@ function ficha(x) {
 // El check-in de cada aerolínea, también en INFO: Tema “Check-in: Aerolínea”; Detalle: “Abre: 48 h antes”, “Cierra: 1 h antes”, lo demás es el texto; Web: su página de check-in.
 function embarque(x) {
   const m = /^Check-in:\s*(.+)$/i.exec((x.Tema || '').trim()); if (!m) return null;
-  const f = { n: plano(m[1]), nombre: m[1], abre: null, cierra: 0, ingles: false, x: [], w: /^https:\/\/[^?#]+$/.test((x.Web || '').trim()) ? x.Web.trim() : '' };
+  const f = { n: plano(m[1]), nombre: m[1], abre: null, cierra: 0, ingles: false, x: [], w: /^https:\/\/[^?#]+$/.test((x.Web || '').trim()) ? x.Web.trim() : '', sitio: '', equipaje: '', eq: [] };
   for (const l of (x.Detalle || '').split('\n').map(t => t.trim()).filter(Boolean)) {
-    const c = /^(Abre|Cierra):\s*(\d+(?:[.,]\d+)?)\s*h/i.exec(l);
-    if (c) f[c[1].toLowerCase()] = +c[2].replace(',', '.'); else if (/^p[aá]gina en ingl[eé]s\.?$/i.test(l)) f.ingles = true; else f.x.push(l);
+    const c = /^(Abre|Cierra):\s*(\d+(?:[.,]\d+)?)\s*h/i.exec(l), u = /^(Sitio|Equipaje):\s*(.+)$/i.exec(l);
+    if (u) { const k = u[1].toLowerCase(); if (/^https:\/\/[^?#\s]+$/.test(u[2])) f[k] = u[2]; else if (k === 'equipaje') f.eq.push(u[2]); }
+    else if (c) f[c[1].toLowerCase()] = +c[2].replace(',', '.'); else if (/^p[aá]gina en ingl[eé]s\.?$/i.test(l)) f.ingles = true; else f.x.push(l);
   }
   return f.abre ? f : null;
 }
@@ -115,7 +116,14 @@ function armar(r) {
   for (const v of vuelos) v.ck = emb.find(e => plano(v.cia).startsWith(e.n)) || null;
   const fichas = F('INFO').map(ficha).filter(Boolean), lugares = fichas.filter(f => !f.hotel);
   for (const h of hoteles) h.p = fichas.find(f => f.hotel && plano(f.n) === plano(h.n));
-  const info = F('INFO').filter(x => !ficha(x) && !embarque(x)).map(x => { const w = (x.Web || '').trim(); return { t: x.Tema || '', d: x.Detalle || '', w: /^https:\/\//.test(w) ? w : /^[\w.-]+\.[a-z]{2,}(\/\S*)?$/i.test(w) ? 'https://' + w : '' }; });
+  // El álbum de animales: las especies y sus dibujos van en la página; qué falta en cada lugar y quiénes marcan, en INFO.
+  // Tema “Animales: quiénes”, con los nombres separados por coma; y “Animales: Lugar”, igual que en HOTELES, con “Difícil: una, otra” y un texto.
+  const ANI = /^Animales:\s*(.+)$/i, fauna = { quien: [], lugar: {} };
+  for (const x of F('INFO')) { const m = ANI.exec((x.Tema || '').trim()); if (!m) continue;
+    const L = (x.Detalle || '').split('\n').map(t => t.trim()).filter(Boolean), coma = t => t.split(',').map(s => s.trim()).filter(Boolean);
+    if (plano(m[1]) === 'quienes') fauna.quien = coma(L.join(',')).slice(0, 8);
+    else { const d = L.map(l => /^Dif[ií]cil:\s*(.+)$/i.exec(l)).filter(Boolean); fauna.lugar[plano(m[1])] = { no: d.flatMap(c => coma(c[1]).map(plano)), x: L.filter(l => !/^Dif[ií]cil:/i.test(l)).join(' ') }; } }
+  const info = F('INFO').filter(x => !ficha(x) && !embarque(x) && !ANI.test((x.Tema || '').trim())).map(x => { const w = (x.Web || '').trim(); return { t: x.Tema || '', d: x.Detalle || '', w: /^https:\/\//.test(w) ? w : /^[\w.-]+\.[a-z]{2,}(\/\S*)?$/i.test(w) ? 'https://' + w : '' }; });
   const hechos = F('HISTORIAL').map(x => ({ t: x.Viaje || '', a: x['Año'] || '', s: x['Cuándo'] || '', q: x['Quiénes'] || '', dato: x.Dato || '', f: x.Fuente || '', rec: /^[a-z0-9-]{2,40}$/.test(x.Recuerdo || '') ? x.Recuerdo : '', dib: plano(x.Dibujo),
     d: (x.Recorrido || '').split('\n').map(l => l.trim()).filter(Boolean).map(l => { const m = /^([^:]{1,14}):\s+(.+)$/.exec(l); return m ? [m[1], m[2]] : ['', l]; }) }));
   // Los pendientes salen de la planilla: por fecha, y a igual fecha primero los firmes.
@@ -123,7 +131,7 @@ function armar(r) {
     .map(x => ({ f: x.Hasta, t: x['Qué hacer'], d: x.Detalle || '', firme: /^firme/i.test(x.Fecha || ''), e: /^por confirmar/i.test(x.Estado || '') ? 'A confirmar' : '' }))
     .sort((a, b) => a.f < b.f ? -1 : a.f > b.f ? 1 : b.firme - a.firme);
   const nums = F('NUMEROS').filter(x => x['Número'] && x['Qué']).map(x => ({ v: x.Viaje || '', a: x['Año'] || '', n: x['Número'], q: x['Qué'] }));
-  return { t: r.viaje || 'Viaje', lugares, nums, pend, dias: V, hoteles, vuelos, ayuda, info, hechos: hechos.filter(h => h.s), antes: hechos.filter(h => !h.s) };
+  return { t: r.viaje || 'Viaje', lugares, nums, pend, dias: V, hoteles, vuelos, ayuda, info, fauna, hechos: hechos.filter(h => h.s), antes: hechos.filter(h => !h.s) };
 }
 
 // ---------- Guardado y lectura ----------
@@ -365,7 +373,13 @@ function checkin(v) {
   const b = p.k === 'cerrado' || !e.w ? '' : sin ? '<span class="b off">Para el check-in hace falta señal</span>' : `<a class="b ${p.k === 'abierto' && !hecho ? 'p' : ''}" data-copy="${E(v.c)}" data-aviso="Código copiado" href="${E(e.w)}" target="_blank" rel="noopener">${p.k === 'abierto' ? 'Hacer el check-in' : 'Ver la página'}${e.ingles ? ' (en inglés)' : ''}</a>`;
   return `<div class="cki ${p.k}"><p><small>Check-in online</small>${t}</p>${e.x.length ? `<p class="nota">${E(e.x.join(' '))}</p>` : ''}${b}${b && !sin ? '<small class="pega">Al tocar se copia el código. También pide el apellido.</small>' : ''}${p.k === 'abierto' ? `<label class="ck"><input type="checkbox" data-k="${E(hechoK(v))}" ${hecho ? 'checked' : ''}> Ya está hecho</label>` : ''}</div>`;
 }
-const boleto = v => { const c = checkin(v); return v.c ? `<div class="bol">${codigo(v.c)}${c}</div>` : c; };
+// Página de la aerolínea y regla de equipaje, si INFO las tiene. Se ven aunque todavía no haya pasajes.
+function aerolinea(v) {
+  const e = v.ck; if (!e || !(e.sitio || e.equipaje || e.eq.length)) return ''; const sin = navigator.onLine === false, n = E(e.nombre);
+  const b = (u, t, p) => !u ? '' : sin ? `<span class="b off">${t}, con señal</span>` : `<a class="b ${p}" href="${E(u)}" target="_blank" rel="noopener">${t}</a>`;
+  return `<div class="aer"><p class="tit">${icono('valija', 'mi')}<b>Equipaje en ${n}</b></p>${e.eq.map(t => `<p>${E(t)}</p>`).join('')}<div class="acc">${b(e.equipaje, 'Regla de equipaje', 'p')}${b(e.sitio, 'Página de ' + n, '')}</div>${e.ingles && !sin ? '<p class="nota">Las dos páginas están en inglés.</p>' : ''}</div>`;
+}
+const boleto = v => { const c = checkin(v); return (v.c ? `<div class="bol">${codigo(v.c)}${c}</div>` : c) + aerolinea(v); };
 // Cuando abre, se avisa arriba de todo, hasta que lo tildan o el vuelo sale.
 const abiertosYa = () => V.vuelos.filter(v => v.c && plazos(v)?.k === 'abierto' && !lee(hechoK(v))).map(v => `<button class="sgue cka" data-vuelo="${V.vuelos.indexOf(v)}">${icono('avion', 'mi')}<span><small>Ya abrió el check-in</small>${E(v.r.split(', escala')[0])}</span><i aria-hidden="true">›</i></button>`).join('');
 const abrir = (u, p) => !/^https:\/\//.test(u || '') ? '' : `<a class="b ${p || ''}" href="${E(u)}" target="_blank" rel="noopener">${/^https:\/\/(www\.google\.[a-z.]+\/maps|maps\.)/.test(u) ? 'Abrir en el mapa' : 'Abrir el sitio'}</a>`;
@@ -416,6 +430,8 @@ function item(x, d, min, n, prox) {
 
 // ---------- Pantallas ----------
 // El diario vive en su propio archivo. Si falla o no está, el resto sigue igual.
+// El álbum de animales también va aparte, en animales.js.
+const fauna = (que, ...a) => { try { return self.FAUNA ? self.FAUNA[que](...a) ?? '' : ''; } catch { return ''; } };
 const extra = (que, ...a) => { try { return self.DIA ? self.DIA[que](...a) ?? '' : ''; } catch { return ''; } };
 let sel = null;
 // Diferencia con Chile, con el país por su nombre. Si es la misma hora, no se dice nada.
@@ -563,7 +579,7 @@ function pHoy() {
   let o = cab(paisaje(d), (es ? 'Hoy, ' : '') + larga(d.f), `Día ${d.n} de ${V.dias.length}. ${E(d.titulo)}.`, '', extra('atajo', d.f)) + aqui(d, es);
   o += tira(i, p) + '<div class="in">';
   if (p.es === 'despues' && i === p.i) o += '<section class="sig"><p class="d">El viaje ya terminó. Queda guardado acá.</p></section>';
-  o += vistazo(d, i, es, min, sig);
+  o += vistazo(d, i, es, min, sig) + fauna('enDia', d.f);
   // De día manda lo de hoy; desde las 17:00 queda abierto lo que hay que dejar listo para mañana.
   const pre = preparar(d, man, es), ya = pre && ((es && min >= 1020) || (es && d.pre.some(x => x.salir))), pm = paraManana(d, pre, ya, es);
   o += ya ? pm + avisar(d) : avisar(d) + pm;
@@ -617,7 +633,7 @@ function recorrido() {
 }
 function pViaje() {
   const p = pos(), a = V.dias[0], z = V.dias.at(-1);
-  return cab(paisaje(V.dias[Math.min(3, V.dias.length - 1)]), V.t, `${corta(a.f)} al ${corta(z.f)} de ${z.f.slice(0, 4)}`) + `<div class="in">${recorrido()}<h2>En números</h2>${numeros(delViaje())}${V.pend.length ? `<button class="row" style="margin-top:18px" data-ir="pendientes"><span>Pendientes<small>${E(V.pend[0].t)}</small></span><i>Ver los ${V.pend.length}</i></button>` : ''}<h2>Día por día</h2>${V.dias.map((d, i) => `<button class="row" data-dia="${i}"><span>${E(d.titulo)}<small>${E(noche(d.f)?.lugar || d.pais)}</small></span><i>${DS[fd(d.f).getDay()]} ${corta(d.f)}${p.es === 'hoy' && i === p.i ? '<br><b>Hoy</b>' : ''}</i></button>`).join('')}</div>`;
+  return cab(paisaje(V.dias[Math.min(3, V.dias.length - 1)]), V.t, `${corta(a.f)} al ${corta(z.f)} de ${z.f.slice(0, 4)}`) + `<div class="in">${recorrido()}<h2>En números</h2>${numeros(delViaje())}${V.pend.length ? `<button class="row" style="margin-top:18px" data-ir="pendientes"><span>Pendientes<small>${E(V.pend[0].t)}</small></span><i>Ver los ${V.pend.length}</i></button>` : ''}${fauna('entrada')}<h2>Día por día</h2>${V.dias.map((d, i) => `<button class="row" data-dia="${i}"><span>${E(d.titulo)}<small>${E(noche(d.f)?.lugar || d.pais)}</small></span><i>${DS[fd(d.f).getDay()]} ${corta(d.f)}${p.es === 'hoy' && i === p.i ? '<br><b>Hoy</b>' : ''}</i></button>`).join('')}</div>`;
 }
 // Reservas por categoría. Traslados, paseos y safari salen de las filas del día, según su tipo; las ideas sueltas no cuentan.
 const LISTO = /^(reservado|comprado|confirmado|listo|pagado)/i, resta = x => LISTO.test(x.e) ? suelto(x.d + '. ' + x.l) : /comprar/i.test(x.e) ? 'Falta comprar' : x.e || 'A confirmar';
@@ -677,7 +693,7 @@ function pEntrar() {
 }
 
 // ---------- Dibujar y navegar ----------
-const P = { pendientes: pPend, diario: () => extra('pantalla') || pHoy(), hoy: pHoy, viaje: pViaje, reservas: pRes, ayuda: pAyuda, viajes: pViajes };
+const P = { animales: () => fauna('pantalla') || pHoy(), pendientes: pPend, diario: () => extra('pantalla') || pHoy(), hoy: pHoy, viaje: pViaje, reservas: pRes, ayuda: pAyuda, viajes: pViajes };
 const MENU = {
   hoy: '<rect x="3.500" y="4.800" width="17" height="16" rx="2.600"/><path d="M3.500 9.800h17M8 2.700v4M16 2.700v4"/><rect x="7.300" y="13" width="4" height="4" rx=".8" fill="currentColor"/>',
   viaje: '<circle cx="6" cy="18.500" r="2.500"/><path d="M8.500 18.500h7a3.300 3.300 0 0 0 0-6.600h-6a3.300 3.300 0 0 1-2.900-4.800"/><path d="M17.500 9.500c-2-2.200-3-3.700-3-5a3 3 0 0 1 6 0c0 1.300-1 2.800-3 5z"/>',
@@ -700,11 +716,11 @@ function ver(quieto) {
   const k = donde(), n = /^hecho-(\d+)$/.exec(k), i = n && V.hechos[+n[1]] ? +n[1] : -1, q = P[k] && (k !== 'diario' || self.DIA) ? k : 'hoy';
   if (sel != null && !V.dias[sel]) sel = null;
   $('app').innerHTML = alerta() + (i >= 0 ? pHecho(i) : P[q]());
-  const act = i >= 0 ? '' : q === 'pendientes' ? 'viaje' : q;
+  const act = i >= 0 ? '' : q === 'pendientes' || q === 'animales' ? 'viaje' : q;
   $('nav').innerHTML = pasado() ? `<button class="vuelve" data-ir="hoy"><span>Volver al ${CUAL[pos().es].toLowerCase()}</span></button>` : [['hoy', 'Hoy'], ['viaje', 'Viaje'], ...(self.DIA ? [['diario', 'Diario']] : []), ['reservas', 'Reservas'], ['ayuda', 'Ayuda']].map(x => `<button data-ir="${x[0]}" class="${x[0] === act ? 'on' : ''}" ${x[0] === act ? 'aria-current="page"' : ''}>${x[0] === 'diario' ? icono('diario') : `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${MENU[x[0]]}</svg>`}<span>${x[1]}</span></button>`).join('');
   const s = $('dias'), b = s && s.querySelector('.on'); if (b) s.scrollLeft = b.offsetLeft - s.clientWidth / 2 + 24;
   if (quieto) scrollTo(0, y);
-  extra('puesto'); arriba();
+  extra('puesto'); fauna('puesto'); arriba();
 }
 // En listas largas, un botón fijo vuelve a las categorías.
 function arriba() { $('sube').hidden = !V || !$('app').querySelector('.cats') || scrollY < 600; }
@@ -769,7 +785,7 @@ document.addEventListener('toggle', e => { const i = e.target.dataset && e.targe
 // Al volver a la app: cambia el día si pasó la medianoche y relee si hace falta.
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && V && $('mos').hidden) { ver(true); alDia(); } });
 
-self.APP = { $, E, icono, lee, pone, saca, M, iso, larga, reloj, ahora, noche, pos, avi, pinta, cerrar, get V() { return V; } };
+self.APP = { $, E, icono, lee, pone, saca, M, iso, larga, corta, fd, DS, plano, reloj, minutos, escena, color, ahora, noche, pos, avi, pinta, ir, ver, cerrar, get V() { return V; } };
 cargar(); ver(); contar().then(pinta);
 if (!M) {
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().then(x => { protegido = x; if (location.hash === '#ayuda') ver(true); }, () => {});
