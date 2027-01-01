@@ -1,6 +1,6 @@
 // Guarda la página en el teléfono para abrirla sin señal. Nunca guarda respuestas de la planilla.
 // Al cambiar cualquier archivo, subir VERSION: así el teléfono cambia todos juntos y nunca mezcla dos versiones.
-const VERSION = 'viajes-13';
+const VERSION = 'viajes-14';
 const ARCHIVOS = ['./', 'index.html', 'config.js', 'app.js', 'diario.js', 'outfit.woff2', 'manifest.webmanifest', 'icono-180.png'];
 self.addEventListener('install', e => e.waitUntil(
   caches.open(VERSION).then(c => c.addAll(ARCHIVOS.map(a => new Request(a, { cache: 'reload' })))).then(() => self.skipWaiting())));

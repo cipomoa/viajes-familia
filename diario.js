@@ -96,11 +96,13 @@ const DIA = self.DIA = {
   faltan, hay: () => Object.keys(L.e).length,
   enDia(f) {
     const n = lista().filter(e => e.f === f).length;
-    return `<h2>El diario</h2>${n ? `<button class="row" data-ir="diario"><span>${n === 1 ? '1 historia' : `${n} historias`}</span><i>Ver</i></button>` : ''}<div class="acc"><button class="b" data-d="nueva" data-f="${E(f)}">Contar algo de este día</button></div>`;
+    return `<h2>El diario</h2>${n ? `<button class="row" data-ir="diario"><span>${n === 1 ? '1 historia' : `${n} historias`}</span><i>Ver</i></button>` : ''}<button class="con-d" data-d="nueva" data-f="${E(f)}">${A.icono('diario')}<span><b>Contar algo de este día</b><small>Una foto y lo que pasó</small></span></button>`;
   },
+  // El mismo cuaderno, arriba de cada día: se cuenta sin bajar hasta el final.
+  atajo: f => `<button class="ata" data-d="nueva" data-f="${E(f)}" aria-label="Contar algo de este día en el diario">${A.icono('diario')}<small>Contar</small></button>`,
   pantalla() {
     const T = lista(), D = [...new Set(T.map(e => e.f))].reverse();
-    return `<div class="in"><h1 style="padding-top:20px">Diario</h1><p class="lug">${E(estado())}</p><div class="acc"><button class="b p" data-d="nueva">Contar algo</button>${M || en ? '' : '<button class="b" data-d="subir">Subir y leer ahora</button>'}</div>${T.length ? '' : '<p class="nota">Todavía no hay historias. Elegí una foto y contá qué pasó.</p>'}${D.map(f => { const d = A.V.dias.find(x => x.f === f); return `<h2>${E(A.larga(f))}</h2>${d ? `<p class="lug" style="margin:-6px 0 10px">${E(d.titulo)}</p>` : ''}${T.filter(e => e.f === f).map(tarjeta).join('')}`; }).join('')}</div>`;
+    return `<div class="in"><h1 class="cin" style="padding-top:20px">${A.icono('diario')}Diario</h1><p class="lug">${E(estado())}</p><button class="con-d" data-d="nueva">${A.icono('diario')}<span><b>Contar algo</b><small>Una foto y lo que pasó</small></span></button>${M || en ? '' : '<div class="acc"><button class="b" data-d="subir">Subir y leer ahora</button></div>'}${T.length ? '' : '<p class="nota">Todavía no hay historias. Elegí una foto y contá qué pasó.</p>'}${D.map(f => { const d = A.V.dias.find(x => x.f === f); return `<h2>${E(A.larga(f))}</h2>${d ? `<p class="lug" style="margin:-6px 0 10px">${E(d.titulo)}</p>` : ''}${T.filter(e => e.f === f).map(tarjeta).join('')}`; }).join('')}</div>`;
   },
   // Después de dibujar: cada foto se abre recién cuando está por verse.
   puesto() {
@@ -129,12 +131,12 @@ async function abrir(id, f) {
 async function dibujar() {
   const b = ed.foto && !L.e[ed.id]?.u ? await traeFoto(ed.id || 'borrador').catch(() => null) : null; if (ed.foto && !ed.id && !b) ed.foto = false;
   const u = L.e[ed.id]?.u || (b ? await texto(b) : ''), n = $('mos');
-  n.innerHTML = `<div class="w"><h1>${ed.id ? 'Editar' : 'Contar algo'}</h1>${u ? `<img class="previa" src="${E(u)}" alt="Foto elegida">` : ''}${ed.id ? '' : `<label class="b ${ed.foto ? '' : 'p'}" style="margin-top:14px">${ed.foto ? 'Cambiar la foto' : 'Elegir una foto'}<input class="fuera" type="file" id="dfoto" accept="image/jpeg,image/png,image/webp"></label><p class="nota">Sacala con la cámara de siempre y elegila acá: así la original queda en Fotos.</p>`}
+  n.innerHTML = `<div class="w"><h1 class="cin">${A.icono('diario')}${ed.id ? 'Editar' : 'Contar algo'}</h1>${u ? `<img class="previa" src="${E(u)}" alt="Foto elegida">` : ''}${ed.id ? '' : `<label class="b ${ed.foto ? '' : 'p'}" style="margin-top:14px">${ed.foto ? 'Cambiar la foto' : 'Elegir una foto'}<input class="fuera" type="file" id="dfoto" accept="image/jpeg,image/png,image/webp"></label><p class="nota">Sacala con la cámara de siempre y elegila acá: así la original queda en Fotos.</p>`}
 <label class="cl" for="dx">Qué pasó</label><textarea id="dx" rows="5" maxlength="${LARGO}">${E(ed.x)}</textarea>
 <label class="cl" for="dq">Quién cuenta</label><input class="t" id="dq" maxlength="40" autocomplete="off" value="${E(ed.q)}">
 <label class="cl" for="df">Día</label><select id="df">${A.V.dias.map(d => `<option value="${d.f}" ${d.f === ed.f ? 'selected' : ''}>${E(A.larga(d.f))}</option>`).join('')}</select>
 <label class="cl" for="dl">Lugar</label><input class="t" id="dl" maxlength="80" autocomplete="off" value="${E(ed.l)}">
-<p class="ojo" id="dm" hidden></p><div class="acc"><button class="b p" data-d="guardar">Guardar</button><button class="b" data-d="cerrar">Cerrar</button>${ed.id ? '<button class="b" data-d="borrar">Borrar esta historia</button>' : ed.x || ed.foto ? '<button class="b" data-d="descartar">Empezar de nuevo</button>' : ''}</div><p class="nota">Queda en este teléfono y sube cuando hay señal, con la app abierta.</p></div>`;
+<p class="avz" id="dm" style="padding:12px 16px" hidden></p><div class="acc"><button class="b p" data-d="guardar">Guardar</button><button class="b" data-d="cerrar">Cerrar</button>${ed.id ? '<button class="b" data-d="borrar">Borrar esta historia</button>' : ed.x || ed.foto ? '<button class="b" data-d="descartar">Empezar de nuevo</button>' : ''}</div><p class="nota">Queda en este teléfono y sube cuando hay señal, con la app abierta.</p></div>`;
   n.setAttribute('aria-label', ed.id ? 'Editar historia' : 'Contar algo'); n.hidden = false; n.scrollTop = 0;
 }
 const decir = t => { const m = $('dm'); if (m) { m.textContent = t; m.hidden = !t; } };
