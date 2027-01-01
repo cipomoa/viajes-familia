@@ -368,6 +368,11 @@ function pAntes(p) {
   const d = V.dias[0], z = V.dias.at(-1), f = dif(d.f);
   return cab(dib(V.dias[Math.min(3, V.dias.length - 1)]), V.t, `${corta(d.f)} al ${corta(z.f)} de ${z.f.slice(0, 4)}`) + `<div class="in" style="padding-top:12px"><section class="sig"><p class="l">Para salir</p><p class="big">${f === 1 ? 'Falta 1 día' : `Faltan ${f} días`}</p></section>${f <= 2 ? preparar(d, V.dias[1]) : ''}${urgentes()}<h2>El viaje, día por día</h2></div>${tira(-1, p)}<div class="in"><button class="row" data-dia="0"><span>${E(d.titulo)}<small>${E(larga(d.f))}, primer día</small></span><i>Ver el día</i></button></div>`;
 }
+// Al final de cada día: el siguiente, grande, y el anterior. El primero y el último muestran uno solo.
+function pasar(i, es) {
+  const a = V.dias[i - 1], m = V.dias[i + 1];
+  return !a && !m ? '' : `<div class="pasar">${a ? `<button class="b" data-dia="${i - 1}" aria-label="Día anterior, ${E(larga(a.f))}"><span>‹ ${DS[fd(a.f).getDay()]} ${fd(a.f).getDate()}<small>Día anterior</small></span></button>` : ''}${m ? `<button class="b p" data-dia="${i + 1}"><span>${es ? 'Mañana' : 'Día siguiente'}: ${DS[fd(m.f).getDay()]} ${fd(m.f).getDate()}<small>${E(m.titulo)}${m.clima ? ', ' + E(grados(m.clima)) : ''}</small></span><i aria-hidden="true">›</i></button>` : ''}</div>`;
+}
 function pHoy() {
   const p = pos(); if (p.es === 'antes' && sel == null) return pAntes(p);
   const i = sel ?? p.i, d = V.dias[i], es = p.es === 'hoy' && i === p.i, a = ahora(), min = es ? a.getHours() * 60 + a.getMinutes() : null;
@@ -382,8 +387,7 @@ function pHoy() {
   o += diferencia(d, V.dias[i - 1]);
   if (d.items.length) o += `<h2>Hora por hora</h2>${d.items.map(x => item(x, d, min)).join('')}`;
   if (h) o += `<h2>Dónde dormimos</h2>${hotel(h)}`;
-  if (man) o += `<h2>${es ? 'Mañana' : 'Al día siguiente'}</h2><button class="row" data-dia="${i + 1}"><span>${E(man.titulo)}<small>${E(larga(man.f))}${man.clima ? ', ' + E(grados(man.clima)) : ''}</small></span><i>Ver el día</i></button>`;
-  return o + extra('enDia', d.f) + '</div>';
+  return o + extra('enDia', d.f) + pasar(i, es) + '</div>';
 }
 // ---------- En números ----------
 // Lo que se puede contar en la planilla se cuenta; el resto viene escrito en la hoja NUMEROS. Lo que no tiene fuente, no sale.
